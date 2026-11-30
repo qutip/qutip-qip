@@ -10,6 +10,9 @@ from qutip_qip.operations.op import Op, OpInstruction
 from qutip_qip.typing import Int
 from qutip_qip.utils import check_limit
 
+# What a Bloq holds: an op placed on wires, or a branch between two Bloqs.
+type BloqInstruction = OpInstruction | Branch
+
 
 @dataclass(frozen=True, slots=True)
 class Condition:
@@ -42,10 +45,21 @@ class Bloq:
     num_creg: Int = 0
     num_aux_creg: Int = 0
     global_phase: float = 0.0
-    instructions: tuple[OpInstruction, ...] = ()
+    instructions: tuple[BloqInstruction, ...] = ()
 
     # Op and Bloq are kept separate and qreg_dim, qreg_count, creg_count etc. have been copied here.
     # The only linking between them happens via the BloqRepository.
+
+
+@dataclass(frozen=True, slots=True)
+class Branch:
+    """
+    Runs one Bloq when the condition holds, and if given another when it does not.
+    """
+
+    condition: Condition
+    then: Bloq
+    otherwise: Bloq | None = None
 
 
 class BloqBuilder:
