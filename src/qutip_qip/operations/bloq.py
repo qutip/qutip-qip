@@ -12,6 +12,21 @@ from qutip_qip.utils import check_limit
 
 
 @dataclass(frozen=True, slots=True)
+class Condition:
+    """
+    A comparison between some classical bits and a number.
+
+    The bits in creg are read as one integer, first bit most significant.
+    For example Condition((0, 1), ClassicalControlCheck.EQ, 2) holds when
+    bit 0 is 1 and bit 1 is 0.
+    """
+
+    creg: tuple[int, ...]
+    check: ClassicalControlCheck
+    value: int
+
+
+@dataclass(frozen=True, slots=True)
 class Bloq:
     qreg_dim: tuple[Int, ...] = ()
     aux_qreg_dim: tuple[Int, ...] = ()
