@@ -1,3 +1,5 @@
+import itertools
+import operator
 import pytest
 import os
 import shutil
@@ -20,6 +22,7 @@ from qutip import (
 from qutip.measurement import measurement_statistics
 
 from qutip_qip.circuit import (
+    QuantumCircuit,
     QubitCircuit,
     CircuitSimulator,
     CircuitInstruction,
@@ -353,6 +356,37 @@ class TestQubitCircuit:
         assert qc.instructions[2].operation == gates.TOFFOLI
         assert qc.instructions[4].cbits == (0,)
         assert qc.instructions[5].cbits == (1,)
+
+    @pytest.mark.parametrize(
+        ("check", "compare"),
+        [
+            ("EQ", operator.eq),
+            ("NEQ", operator.ne),
+            ("LT", operator.lt),
+            ("LTE", operator.le),
+            ("GT", operator.gt),
+            ("GTE", operator.ge),
+        ],
+    )
+    def test_if_test_runs_body_only_when_condition_holds(self, check, compare):
+        for reading, value in itertools.product(range(4), repeat=2):
+            qc = QuantumCircuit(1, num_cbits=2)
+            with qc.if_test((0, 1), value, check):
+                qc.add(gates.X, qreg=0)
+
+            final_state = qc.run(basis(2, 0), cbits=[reading >> 1, reading & 1])
+            expected = basis(2, 1) if compare(reading, value) else basis(2, 0)
+            assert final_state == expected
+
+    def test_if_test_body_may_overwrite_its_condition_bit(self):
+        qc = QuantumCircuit(2, num_cbits=1)
+        with qc.if_test(0, 1):
+            # Qubit 0 is in state 0, so this sets the condition bit back to 0.
+            qc.add(Mz, qreg=0, creg=0)
+            qc.add(gates.X, qreg=1)
+
+        final_state = qc.run(basis([2, 2], [0, 0]), cbits=[1])
+        assert final_state == basis([2, 2], [0, 1])
 
     @pytest.mark.parametrize("gate", [gates.X, gates.Y, gates.Z, gates.S, gates.T])
     def test_exceptions(self, gate):

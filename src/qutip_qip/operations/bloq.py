@@ -1,17 +1,11 @@
 import math
 from collections import defaultdict
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from uuid import uuid4
 from typing import Self
 
-from qutip_qip.operations.conditional import (
-    Cbz,
-    Cbnz,
-    ClassicalControlCheck,
-    Label,
-    Condition,
-)
+from qutip_qip.operations.conditional import ClassicalControlCheck, Condition
 from qutip_qip.operations.op import Op, OpInstruction
 from qutip_qip.typing import Int
 from qutip_qip.utils import check_limit
@@ -91,7 +85,7 @@ class BloqBuilder:
         self._num_aux_creg: int = 0
         self._clean_aux_qreg: defaultdict[int, list[int]] = defaultdict(list)
         self._global_phase: float = 0.0
-        self._op_instructions: list[OpInstruction] = []
+        self._op_instructions: list[BloqInstruction] = []
 
     @property
     def qreg_dim(self: Self) -> tuple[int, ...]:
@@ -114,7 +108,7 @@ class BloqBuilder:
         return self._num_aux_creg
 
     @property
-    def instructions(self: Self) -> tuple[OpInstruction, ...]:
+    def instructions(self: Self) -> tuple[BloqInstruction, ...]:
         return tuple(self._op_instructions)
 
     @property
@@ -190,106 +184,32 @@ class BloqBuilder:
             OpInstruction(op=op, qreg=tuple(qreg), creg=tuple(creg), style=style)
         )
 
-    def _jump(self: Self, label: Label):
-        # Unconditional jump
-        self.add(Cbz(label), creg=0)
-        self.add(Cbnz(label), creg=0)
-
     @contextmanager
     def if_test(
         self: Self,
         creg: Int | tuple[Int, ...],
         value: Int,
-        check: ClassicalControlCheck = "EQ",
-    ):
+        check: ClassicalControlCheck = ClassicalControlCheck.EQ,
+    ) -> Generator[None, None, None]:
         if isinstance(creg, Int):
             creg = [creg]
 
-        num_bits = len(creg)
         check_limit("creg", creg, 0, self.num_creg + self.num_aux_creg - 1)
-        check_limit("value", [value], 0, 2**num_bits - 1)
-        label = Label(uuid4().hex)
+        check_limit("value", [value], 0, 2 ** len(creg) - 1)
+        condition = Condition(tuple(creg), ClassicalControlCheck(check), value)
 
-        if check == ClassicalControlCheck.GTE:
-            check = ClassicalControlCheck.GT
-            value -= 1
-
-        if check == ClassicalControlCheck.LTE:
-            check = ClassicalControlCheck.LT
-            value += 1
-
-        if check == ClassicalControlCheck.EQ:
-            for index, cbit in enumerate(creg):
-                if (value >> (num_bits - 1 - index)) & 1 == 1:  # MSB first ordering
-                    # If does not match for cbit_value=1, then branch to label (don't execute the conditional if)
-                    self.add(Cbz(label=label), creg=cbit)
-                else:
-                    # If does not match for cbit_value=0, then branch to label
-                    self.add(Cbnz(label=label), creg=cbit)
-
-        elif check == ClassicalControlCheck.NEQ:
-            neq_label = Label(uuid4().hex)
-            for index, cbit in enumerate(creg):
-                target_bit_value = (value >> (num_bits - 1 - index)) & 1
-
-                if target_bit_value == 1:
-                    # If a mismatch match for cbit_value=1, then branch to neqlabel
-                    self.add(Cbz(label=neq_label), creg=cbit)
-                else:
-                    self.add(Cbnz(label=neq_label), creg=cbit)
-
-            # Every bit matched, so NEQ is false i.e. skip the block.
-            self._jump(label)
-
-            # Successful entry point for the NEQ condition
-            self.add(neq_label)
-
-        elif check == ClassicalControlCheck.GT:
-            if value >= 0:
-                gt_label = Label(uuid4().hex)
-
-                for index, cbit in enumerate(creg):
-                    target_bit_value = (value >> (num_bits - 1 - index)) & 1
-
-                    # We break at first point of discontinuity (but to different labels)
-                    if target_bit_value == 1:
-                        self.add(Cbz(label=label), creg=cbit)
-                    else:
-                        self.add(Cbnz(label=gt_label), creg=cbit)
-
-                # If execution falls through the entire loop without jumping,
-                # it means every single bit matched exactly.
-                self._jump(label)
-
-                # Entry point for the GT conditional block
-                self.add(gt_label)
-
-        elif check == ClassicalControlCheck.LT:
-            if value < 2**num_bits:
-                lt_label = Label(uuid4().hex)
-                for index, cbit in enumerate(creg):
-                    target_bit_value = (value >> (num_bits - 1 - index)) & 1
-
-                    # We break at first point of discontinuity (but to different labels)
-                    if target_bit_value == 1:
-                        self.add(Cbz(label=lt_label), creg=cbit)
-                    else:
-                        self.add(Cbnz(label=label), creg=cbit)
-
-                # If execution falls through the entire loop without jumping,
-                # it means every single bit matched exactly.
-                self._jump(label)
-
-                # Entry point for the GT conditional block
-                self.add(lt_label)
-
-        else:
-            raise ValueError(f"Invalid check {check}")
-
+        # We maintain a copy of our existing instructions, bloq phase and later restore it
+        # This way we don't have to maintain a new copy of BloqBuilder and initialize that
+        # Also not to mention handling auxiliary qreg, creg
+        outer_instructions, outer_phase = self._op_instructions, self._global_phase
+        self._op_instructions, self._global_phase = [], 0.0
         try:
             yield
+            body = self.to_bloq()
         finally:
-            self.add(label)
+            self._op_instructions, self._global_phase = outer_instructions, outer_phase
+
+        self._op_instructions.append(Branch(condition, body))
 
     def to_bloq(self: Self) -> Bloq:
         return Bloq(
