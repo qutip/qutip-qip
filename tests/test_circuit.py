@@ -370,7 +370,7 @@ class TestQubitCircuit:
     )
     def test_if_test_runs_body_only_when_condition_holds(self, check, compare):
         for reading, value in itertools.product(range(4), repeat=2):
-            qc = QuantumCircuit(1, num_cbits=2)
+            qc = QuantumCircuit(1, 2)
             with qc.if_test((0, 1), value, check):
                 qc.add(gates.X, qreg=0)
 
@@ -379,7 +379,7 @@ class TestQubitCircuit:
             assert final_state == expected
 
     def test_if_test_body_may_overwrite_its_condition_bit(self):
-        qc = QuantumCircuit(2, num_cbits=1)
+        qc = QuantumCircuit(2, 1)
         with qc.if_test(0, 1):
             # Qubit 0 is in state 0, so this sets the condition bit back to 0.
             qc.add(Mz, qreg=0, creg=0)
@@ -450,8 +450,6 @@ class TestQubitCircuit:
             qc.add(gates.X, qreg=0)
             qc.add(gates.X, qreg=1)
 
-        qc.build()
-
         result = qc.run()
         fid = qutip.fidelity(result, basis(4, 0))
         assert pytest.approx(fid, 1.0e-6) == 1
@@ -468,8 +466,6 @@ class TestQubitCircuit:
             qc.add(gates.X, qreg=0)
             qc.add(gates.X, qreg=1)
 
-        qc.build()
-
         result = qc.run()
         fid = qutip.fidelity(result, basis(4, 0))
         assert pytest.approx(fid, 1.0e-6) == 1
@@ -485,8 +481,6 @@ class TestQubitCircuit:
         with qc.if_test(cbit, 0, "GT"):
             qc.add(gates.X, qreg=0)
             qc.add(gates.X, qreg=1)
-
-        qc.build()
 
         result = qc.run()
         fid = qutip.fidelity(result, basis(4, 0))
