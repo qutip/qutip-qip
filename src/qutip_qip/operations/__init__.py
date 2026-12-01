@@ -12,7 +12,7 @@ from .unitary import AngleUnitary, Modifier, Unitary, get_unitary_gate
 from .inverse import Inverse
 from .controlled import Controlled
 from .measurement import Measurement, Mz
-from .bloq import Bloq, BloqBuilder
+from .bloq import Bloq, BloqBuilder, Branch, Condition
 from .bloq_repository import BloqRepository, DEFAULT_REPOSITORY, register_op
 from .helper import Power
 from .decompose import decompose
@@ -69,6 +69,8 @@ __all__ = [
     "decompose",
     "register_op",
     "get_op_class",
+    "Branch",
+    "Condition",
     "Mz",
     "rx",
     "ry",
