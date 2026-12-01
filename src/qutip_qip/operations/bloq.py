@@ -2,7 +2,7 @@ import math
 from collections import defaultdict
 from collections.abc import Generator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Self
 
 from qutip_qip.operations.conditional import ClassicalControlCheck, Condition
@@ -198,18 +198,35 @@ class BloqBuilder:
         check_limit("value", [value], 0, 2 ** len(creg) - 1)
         condition = Condition(tuple(creg), ClassicalControlCheck(check), value)
 
-        # We maintain a copy of our existing instructions, bloq phase and later restore it
-        # This way we don't have to maintain a new copy of BloqBuilder and initialize that
+        with self._branched_instructions():
+            yield
+            branch_bloq = self.to_bloq()
+
+        self._op_instructions.append(Branch(condition, branch_bloq))
+
+    @contextmanager
+    def otherwise(self: Self) -> Generator[None, None, None]:
+        branch = self._op_instructions[-1] if self._op_instructions else None
+        if not isinstance(branch, Branch) or branch.otherwise is not None:
+            raise ValueError("otherwise must come directly after an if_test block.")
+
+        with self._branched_instructions():
+            yield
+            branch_bloq = self.to_bloq()
+
+        self._op_instructions[-1] = replace(branch, otherwise=branch_bloq)
+
+    @contextmanager
+    def _branched_instructions(self: Self) -> Generator[None, None, None]:
+        # We maintain a copy of our existing instructions, bloq phase and later restore it.
+        # This way we don't have to maintain a new copy of BloqBuilder and initialize the new copy.
         # Also not to mention handling auxiliary qreg, creg
         outer_instructions, outer_phase = self._op_instructions, self._global_phase
         self._op_instructions, self._global_phase = [], 0.0
         try:
             yield
-            body = self.to_bloq()
         finally:
             self._op_instructions, self._global_phase = outer_instructions, outer_phase
-
-        self._op_instructions.append(Branch(condition, body))
 
     def to_bloq(self: Self) -> Bloq:
         return Bloq(
