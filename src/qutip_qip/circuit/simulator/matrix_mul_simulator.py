@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from functools import reduce
 from itertools import product
 from operator import mul
@@ -5,10 +6,17 @@ from typing import Self
 import numpy as np
 
 from qutip import ket2dm, Qobj
-from qutip_qip.operations.conditional import Cbz, Cbnz, Label
 from qutip.measurement import measurement_statistics
+from qutip_qip.operations.conditional import Cbz, Cbnz, Label
 from qutip_qip.circuit.simulator import CircuitResult
-from qutip_qip.operations import expand_operator, Measurement, Unitary
+from qutip_qip.operations import (
+    expand_operator,
+    Bloq,
+    Branch,
+    Measurement,
+    OpInstruction,
+    Unitary,
+)
 
 
 class CircuitSimulator:
@@ -42,12 +50,6 @@ class CircuitSimulator:
         self._qc = qc
         self.dims = qc.dims
         self.mode = mode
-        self._instructions = self.qc.to_bloq().instructions
-        self._label_map = {
-            instruction.op: index
-            for index, instruction in enumerate(self._instructions)
-            if isinstance(instruction.op, Label)
-        }
 
     @property
     def qc(self):
@@ -94,7 +96,8 @@ class CircuitSimulator:
             self._state = None
         self._state_dims = state.dims.copy()  # Record the dimension of the state.
         self._probability = 1
-        self._op_index = 0
+        self._pending_instructions = self._instructions_in_run_order(self.qc.to_bloq())
+
         self._measure_results = measure_results
         self._measure_ind = 0
         if self.mode == "state_vector_simulator":
@@ -153,10 +156,7 @@ class CircuitSimulator:
         with a single bar representing the corresponding probability.
         """
         self.initialize(state, cbits, measure_results)
-
-        num_instructions = len(self._instructions)
-        while self._op_index < num_instructions:
-            self.step()
+        while self.step():
             if self._state is None:
                 # TODO This only happens if there is predefined post-selection on the measurement results and the measurement results is exactly 0. This needs to be improved.
                 break
@@ -201,15 +201,45 @@ class CircuitSimulator:
 
         return CircuitResult(states, probabilities, cbits_results)
 
-    def step(self: Self) -> None:
+    def _instructions_in_run_order(self: Self, bloq: Bloq) -> Iterator[OpInstruction]:
         """
-        Return state after one step of circuit evolution
-        (gate or measurement).
+        Gives the op instructions of a Bloq one at a time, in the order they
+        run.
+
+        A branch is decided only when the run reaches it, so its condition
+        sees the classical bits as they are at that moment.
+        """
+        for instruction in bloq.instructions:
+            if not isinstance(instruction, Branch):
+                yield instruction
+                continue
+
+            if instruction.condition.holds(self.cbits):
+                body = instruction.then
+            else:
+                body = instruction.otherwise
+            if body is None:
+                continue
+
+            if self.mode == "state_vector_simulator":
+                self._state = np.exp(1j * body.global_phase) * self._state
+            yield from self._instructions_in_run_order(body)
+
+    def step(self: Self) -> bool:
+        """
+        Runs the next instruction of the circuit.
+
+        Returns
+        -------
+        bool
+            False when the circuit has no instruction left to run.
         """
 
-        instruction = self._instructions[self._op_index]
+        instruction = next(self._pending_instructions, None)
+        if instruction is None:
+            return False
+
         op = instruction.op
-
         if isinstance(op, Unitary):
             if self.mode == "state_vector_simulator":
                 self._state = self._evolve_state_einsum(
@@ -226,7 +256,10 @@ class CircuitSimulator:
         elif isinstance(op, (Cbz, Cbnz)):
             jumps_on = 0 if isinstance(op, Cbz) else 1
             if self.cbits[instruction.creg[0]] == jumps_on:
-                self._op_index = self._label_map[op.label]
+                # Jumps only go forward, so skip ahead to the label.
+                for skipped in self._pending_instructions:
+                    if skipped.op == op.label:
+                        break
 
         elif isinstance(op, Label):
             pass
@@ -234,7 +267,7 @@ class CircuitSimulator:
         else:
             raise ValueError(f"Invalid operation {instruction}")
 
-        self._op_index += 1
+        return True
 
     def _evolve_state(self, operation, targets_indices, state):
         """
