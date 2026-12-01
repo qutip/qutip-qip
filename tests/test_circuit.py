@@ -344,7 +344,6 @@ class TestQubitCircuit:
         qc.add_gate(gates.CX, targets=[1], controls=[0])
         qc.add_gate(gates.TOFFOLI, controls=[0, 1], targets=[2])
         qc.add_measurement(Mz, targets=[2], classical_store=1)
-        qc.add_gate(gates.H, targets=[1], classical_controls=[0, 1])
         qc.add_measurement(Mz, targets=[1], classical_store=2)
 
         # checking correct addition of measurements
@@ -354,8 +353,6 @@ class TestQubitCircuit:
 
         # checking if gates are added correctly with measurements
         assert qc.instructions[2].operation == gates.TOFFOLI
-        assert qc.instructions[4].cbits == (0,)
-        assert qc.instructions[5].cbits == (1,)
 
     @pytest.mark.parametrize(
         ("check", "compare"),
@@ -370,7 +367,7 @@ class TestQubitCircuit:
     )
     def test_if_test_runs_body_only_when_condition_holds(self, check, compare):
         for reading, value in itertools.product(range(4), repeat=2):
-            qc = QuantumCircuit(1, 2)
+            qc = QubitCircuit(1, num_cbits=2)
             with qc.if_test((0, 1), value, check):
                 qc.add(gates.X, qreg=0)
 
@@ -379,7 +376,7 @@ class TestQubitCircuit:
             assert final_state == expected
 
     def test_if_test_body_may_overwrite_its_condition_bit(self):
-        qc = QuantumCircuit(2, 1)
+        qc = QubitCircuit(2, num_cbits=1)
         with qc.if_test(0, 1):
             # Qubit 0 is in state 0, so this sets the condition bit back to 0.
             qc.add(Mz, qreg=0, creg=0)

@@ -12,7 +12,7 @@ from .unitary import AngleUnitary, Modifier, Unitary, get_unitary_gate
 from .inverse import Inverse
 from .controlled import Controlled
 from .measurement import Measurement, Mz
-from .conditional import Condition
+from .conditional import Condition, ClassicalControlCheck
 from .bloq import Bloq, BloqBuilder, Branch
 from .bloq_repository import BloqRepository, DEFAULT_REPOSITORY, register_op
 from .helper import Power
@@ -72,6 +72,7 @@ __all__ = [
     "get_op_class",
     "Branch",
     "Condition",
+    "ClassicalControlCheck",
     "Mz",
     "rx",
     "ry",
