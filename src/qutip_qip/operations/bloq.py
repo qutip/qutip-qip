@@ -5,28 +5,19 @@ from dataclasses import dataclass
 from uuid import uuid4
 from typing import Self
 
-from qutip_qip.operations.conditional import Cbz, Cbnz, ClassicalControlCheck, Label
+from qutip_qip.operations.conditional import (
+    Cbz,
+    Cbnz,
+    ClassicalControlCheck,
+    Label,
+    Condition,
+)
 from qutip_qip.operations.op import Op, OpInstruction
 from qutip_qip.typing import Int
 from qutip_qip.utils import check_limit
 
 # What a Bloq holds: an op placed on wires, or a branch between two Bloqs.
 type BloqInstruction = OpInstruction | Branch
-
-
-@dataclass(frozen=True, slots=True)
-class Condition:
-    """
-    A comparison between some classical bits and a number.
-
-    The bits in creg are read as one integer, first bit most significant.
-    For example Condition((0, 1), ClassicalControlCheck.EQ, 2) holds when
-    bit 0 is 1 and bit 1 is 0.
-    """
-
-    creg: tuple[int, ...]
-    check: ClassicalControlCheck
-    value: int
 
 
 @dataclass(frozen=True, slots=True)

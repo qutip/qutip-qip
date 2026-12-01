@@ -12,7 +12,8 @@ from .unitary import AngleUnitary, Modifier, Unitary, get_unitary_gate
 from .inverse import Inverse
 from .controlled import Controlled
 from .measurement import Measurement, Mz
-from .bloq import Bloq, BloqBuilder, Branch, Condition
+from .conditional import Condition
+from .bloq import Bloq, BloqBuilder, Branch
 from .bloq_repository import BloqRepository, DEFAULT_REPOSITORY, register_op
 from .helper import Power
 from .decompose import decompose
