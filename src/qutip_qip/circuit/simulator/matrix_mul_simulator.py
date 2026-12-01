@@ -7,7 +7,6 @@ import numpy as np
 
 from qutip import ket2dm, Qobj
 from qutip.measurement import measurement_statistics
-from qutip_qip.operations.conditional import Cbz, Cbnz, Label
 from qutip_qip.circuit.simulator import CircuitResult
 from qutip_qip.operations import (
     expand_operator,
@@ -263,17 +262,6 @@ class CircuitSimulator:
             self._state = self._apply_measurement(
                 op, instruction.qreg, instruction.creg
             )
-
-        elif isinstance(op, (Cbz, Cbnz)):
-            jumps_on = 0 if isinstance(op, Cbz) else 1
-            if self.cbits[instruction.creg[0]] == jumps_on:
-                # Jumps only go forward, so skip ahead to the label.
-                for skipped in self._pending_instructions:
-                    if skipped.op == op.label:
-                        break
-
-        elif isinstance(op, Label):
-            pass
 
         else:
             raise ValueError(f"Invalid operation {instruction}")

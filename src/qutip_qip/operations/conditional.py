@@ -3,8 +3,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
-from qutip_qip.operations.op import Op
-
 
 class ClassicalControlCheck(StrEnum):
     EQ = "EQ"
@@ -45,28 +43,3 @@ class Condition:
         for bit in self.creg:
             reading = 2 * reading + cbits[bit]
         return _COMPARISONS[self.check](reading, self.value)
-
-
-class Label(Op):
-    """A static marker in the instruction list."""
-
-    num_qreg = 0
-    uuid: str
-
-
-class Conditional(Op):
-    """Classical conditional control flow statements"""
-
-    num_qreg = 0
-    num_creg = 1
-    label: Label
-
-
-# TODO: Implement this in future using NOT + Cbnz
-# So we won't require 3 classes, only one
-class Cbz(Conditional):
-    "Conditional branch on zero"
-
-
-class Cbnz(Conditional):
-    "Conditional branch on non-zero i.e. 1."

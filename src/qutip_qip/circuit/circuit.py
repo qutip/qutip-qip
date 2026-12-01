@@ -12,9 +12,7 @@ from qutip import qeye, Qobj, basis, tensor
 from qutip_qip.circuit import CircuitSimulator
 from qutip_qip.circuit.instruction import (
     CircuitInstruction,
-    ConditionalBranchInstruction,
     UnitaryInstruction,
-    LabelInstruction,
     MeasurementInstruction,
 )
 from qutip_qip.decompose import (
@@ -24,7 +22,6 @@ from qutip_qip.decompose import (
     SQRTSWAP_BASIS,
     SQRTISWAP_BASIS,
 )
-from qutip_qip.operations.conditional import Conditional, Label
 from qutip_qip.operations import (
     AngleUnitary,
     Bloq,
@@ -871,16 +868,6 @@ class QubitCircuit(QuantumCircuit):
                         cbits=op_instruction.creg,
                     )
                 )
-
-            elif isinstance(op, Conditional):
-                self._instructions.append(
-                    ConditionalBranchInstruction(
-                        operation=op, cbits=op_instruction.creg
-                    )
-                )
-
-            elif isinstance(op, Label):
-                self._instructions.append(LabelInstruction(operation=op))
 
             elif isinstance(op, Unitary):
                 self._instructions.append(
