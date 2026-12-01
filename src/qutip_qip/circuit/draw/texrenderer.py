@@ -8,7 +8,7 @@ import collections
 from typing import Callable
 
 from qutip_qip.circuit import QubitCircuit
-from qutip_qip.circuit.draw._control_flow import infer_classical_controls
+from qutip_qip.circuit.draw._control_flow import instructions_with_classical_controls
 from qutip_qip.operations import gates as std
 from qutip_qip.operations import Measurement, Unitary
 
@@ -24,10 +24,9 @@ class TeXRenderer:
 
     def __init__(self, qc: QubitCircuit):
 
-        self.qc = qc
-        self.num_qubits = qc.num_qreg
-        self.num_cbits = qc.num_creg
-        self.instructions = qc.to_bloq().instructions
+        self._bloq = qc.to_bloq()
+        self.num_qubits = self._bloq.num_qreg
+        self.num_cbits = self._bloq.num_creg
         self.input_states = qc.input_states
         self.reverse_states = qc.reverse_states
 
@@ -61,15 +60,15 @@ class TeXRenderer:
 
         rows = []
         col = []
-        classical_controls = infer_classical_controls(self.instructions)
+        instructions = instructions_with_classical_controls(self._bloq)
 
-        for index, op_instruction in enumerate(self.instructions):
+        for op_instruction, classical_controls in instructions:
             op = op_instruction.op
             qubits = op_instruction.qreg
             cbits = op_instruction.creg
 
             if isinstance(op, Unitary):
-                cbits = tuple(sorted(set(cbits).union(classical_controls[index])))
+                cbits = tuple(sorted(set(cbits).union(classical_controls)))
                 gate = op
                 targets = qubits
                 controls = []
@@ -149,11 +148,6 @@ class TeXRenderer:
                         col.append(rf" \qw \cwx[{store_tag}] ")
                     else:
                         col.append(r" \qw ")
-
-            else:
-                # Labels and branches affect execution but do not occupy a
-                # column in a circuit diagram.
-                continue
 
             col.append(r" \qw ")
             rows.append(col)

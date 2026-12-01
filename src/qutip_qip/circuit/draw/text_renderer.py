@@ -6,7 +6,7 @@ from math import ceil
 
 from qutip_qip.circuit import QubitCircuit
 from qutip_qip.circuit.draw import BaseRenderer, StyleConfig
-from qutip_qip.circuit.draw._control_flow import infer_classical_controls
+from qutip_qip.circuit.draw._control_flow import instructions_with_classical_controls
 from qutip_qip.operations import Measurement, Unitary
 from qutip_qip.operations import gates as std
 
@@ -23,9 +23,9 @@ class TextRenderer(BaseRenderer):
         self.style = StyleConfig(**style)
 
         super().__init__(self.style)
-        self._qc = qc
-        self._qwires = qc.num_qreg
-        self._cwires = qc.num_creg
+        self._bloq = qc.to_bloq()
+        self._qwires = self._bloq.num_qreg
+        self._cwires = self._bloq.num_creg
         self._layer_list = [[] for _ in range(self._qwires + self._cwires)]
 
         self._render_strs = {
@@ -396,9 +396,9 @@ class TextRenderer(BaseRenderer):
         Layout the circuit
         """
         self._add_wire_labels()
-        classical_controls = infer_classical_controls(self._qc.to_bloq().instructions)
+        instructions = instructions_with_classical_controls(self._bloq)
 
-        for index, op_instruction in enumerate(self._qc.to_bloq().instructions):
+        for op_instruction, classical_controls in instructions:
             op = op_instruction.op
             qubits = list(op_instruction.qreg)
             cbits = list(op_instruction.creg)
@@ -414,7 +414,7 @@ class TextRenderer(BaseRenderer):
                 parts, width = self._draw_measurement_gate(qubits, cbits)
 
             elif isinstance(op, Unitary):
-                cbits = sorted(set(cbits).union(classical_controls[index]))
+                cbits = tuple(sorted(set(cbits).union(classical_controls)))
                 gate = op
                 gate_text = gate.name
                 targets = qubits
@@ -451,11 +451,6 @@ class TextRenderer(BaseRenderer):
                     parts, width = self._draw_multiq_gate(
                         gate, gate_text, targets, controls, cbits
                     )
-
-            else:
-                # Conditional branches and labels affect execution, but have no
-                # visual representation in a circuit diagram.
-                continue
 
             # update the render strings for the operation
             layer = max(len(self._layer_list[i]) for i in wire_list)

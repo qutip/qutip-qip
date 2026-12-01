@@ -15,7 +15,7 @@ from matplotlib.patches import (
 
 from qutip_qip.circuit import QubitCircuit
 from qutip_qip.circuit.draw import BaseRenderer, StyleConfig
-from qutip_qip.circuit.draw._control_flow import infer_classical_controls
+from qutip_qip.circuit.draw._control_flow import instructions_with_classical_controls
 from qutip_qip.operations import Measurement, Unitary
 from qutip_qip.operations import gates as std
 
@@ -47,10 +47,10 @@ class MatRenderer(BaseRenderer):
         self.style = StyleConfig(**style)
 
         super().__init__(self.style)
-        self._qc = qc
+        self._bloq = qc.to_bloq()
         self._ax = ax
-        self._qwires = qc.num_qreg
-        self._cwires = qc.num_creg
+        self._qwires = self._bloq.num_qreg
+        self._cwires = self._bloq.num_creg
 
         # default values
         self._cwire_sep = 0.02
@@ -747,9 +747,9 @@ class MatRenderer(BaseRenderer):
         """
 
         self._add_wire_labels()
-        classical_controls = infer_classical_controls(self._qc.to_bloq().instructions)
+        instructions = instructions_with_classical_controls(self._bloq)
 
-        for index, instruction in enumerate(self._qc.to_bloq().instructions):
+        for instruction, classical_controls in instructions:
             op = instruction.op
             qubits = instruction.qreg
             cbits = instruction.creg
@@ -769,7 +769,7 @@ class MatRenderer(BaseRenderer):
                 )
 
             elif isinstance(op, Unitary):
-                cbits = tuple(sorted(set(cbits).union(classical_controls[index])))
+                cbits = tuple(sorted(set(cbits).union(classical_controls)))
                 gate = op
                 controls = []
                 targets = qubits
