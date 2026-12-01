@@ -19,6 +19,20 @@ from qutip_qip.operations import (
 )
 
 
+def _count_measurements(bloq: Bloq) -> int:
+    """Counts the measurements in a Bloq, including those inside branches."""
+
+    count = 0
+    for instruction in bloq.instructions:
+        if isinstance(instruction, Branch):
+            count += _count_measurements(instruction.then)
+            if instruction.otherwise is not None:
+                count += _count_measurements(instruction.otherwise)
+        elif isinstance(instruction.op, Measurement):
+            count += 1
+    return count
+
+
 class CircuitSimulator:
     """
     Operator based circuit simulator.
@@ -186,10 +200,7 @@ class CircuitSimulator:
         states = []
         cbits_results = []
 
-        num_measurements = sum(
-            isinstance(instruction.op, Measurement)
-            for instruction in self.qc.to_bloq().instructions
-        )
+        num_measurements = _count_measurements(self.qc.to_bloq())
 
         for results in product("01", repeat=num_measurements):
             run_result = self.run(state, cbits=cbits, measure_results=results)
