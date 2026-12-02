@@ -705,7 +705,7 @@ class QubitCircuit(QuantumCircuit):
         qubits.extend(targets)
 
         if len(classical_controls) > 0:
-            with self.if_test(classical_controls, classical_control_value):
+            with self.if_(classical_controls, classical_control_value):
                 self.add(op=gate, qreg=tuple(qubits), style=style)
         else:
             self.add(op=gate, qreg=tuple(qubits), style=style)

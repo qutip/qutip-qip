@@ -193,7 +193,7 @@ def qc4():
 
 def test_layout_marks_the_otherwise_body_with_an_open_control():
     qc = QubitCircuit(2, num_cbits=1)
-    with qc.if_test(0, 1):
+    with qc.if_(0, 1):
         qc.add(X, qreg=0)
     with qc.otherwise():
         qc.add(H, qreg=1)
@@ -209,7 +209,7 @@ def test_layout_marks_the_otherwise_body_with_an_open_control():
 )
 def test_layout_joins_classical_control_to_lowest_wire_of_gate(gate, qubits):
     qc = QubitCircuit(3, num_cbits=1)
-    with qc.if_test(0, 1):
+    with qc.if_(0, 1):
         qc.add(gate, qreg=qubits)
 
     tr = TextRenderer(qc)

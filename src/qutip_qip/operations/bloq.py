@@ -193,7 +193,7 @@ class BloqBuilder:
         )
 
     @contextmanager
-    def if_test(
+    def if_(
         self: Self,
         creg: Int | tuple[Int, ...],
         value: Int,
@@ -216,7 +216,7 @@ class BloqBuilder:
     def otherwise(self: Self) -> Generator[None, None, None]:
         branch = self._op_instructions[-1] if self._op_instructions else None
         if not isinstance(branch, Branch) or branch.otherwise is not None:
-            raise ValueError("otherwise must come directly after an if_test block.")
+            raise ValueError("otherwise must come directly after an if_ block.")
 
         with self._branched_instructions():
             yield

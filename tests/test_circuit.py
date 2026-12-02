@@ -368,19 +368,19 @@ class TestQubitCircuit:
             ("GTE", operator.ge),
         ],
     )
-    def test_if_test_runs_body_only_when_condition_holds(self, check, compare):
+    def test_if__runs_body_only_when_condition_holds(self, check, compare):
         for reading, value in itertools.product(range(4), repeat=2):
             qc = QubitCircuit(1, num_cbits=2)
-            with qc.if_test((0, 1), value, check):
+            with qc.if_((0, 1), value, check):
                 qc.add(gates.X, qreg=0)
 
             final_state = qc.run(basis(2, 0), cbits=[reading >> 1, reading & 1])
             expected = basis(2, 1) if compare(reading, value) else basis(2, 0)
             assert final_state == expected
 
-    def test_if_test_body_may_overwrite_its_condition_bit(self):
+    def test_if__body_may_overwrite_its_condition_bit(self):
         qc = QubitCircuit(2, num_cbits=1)
-        with qc.if_test(0, 1):
+        with qc.if_(0, 1):
             # Qubit 0 is in state 0, so this sets the condition bit back to 0.
             qc.add(Mz, qreg=0, creg=0)
             qc.add(gates.X, qreg=1)
@@ -391,7 +391,7 @@ class TestQubitCircuit:
     @pytest.mark.parametrize("bit", [0, 1])
     def test_otherwise_runs_only_when_condition_fails(self, bit):
         qc = QubitCircuit(2, num_cbits=1)
-        with qc.if_test(0, 1):
+        with qc.if_(0, 1):
             qc.add(gates.X, qreg=0)
         with qc.otherwise():
             qc.add(gates.X, qreg=1)
@@ -402,7 +402,7 @@ class TestQubitCircuit:
     @pytest.mark.parametrize("bit", [0, 1])
     def test_decompose_keeps_branch(self, bit):
         qc = QubitCircuit(1, num_cbits=1)
-        with qc.if_test(0, 1):
+        with qc.if_(0, 1):
             qc.add(gates.H, qreg=0)
         bloq = qc.decompose(
             CNOT_ROTATION_DECOMPOSITION, frozenset({gates.RX, gates.RY})
@@ -412,7 +412,7 @@ class TestQubitCircuit:
         # Nothing runs a Bloq yet, so it is copied into a circuit by hand.
         decomposed = QubitCircuit(1, num_cbits=1)
         decomposed.add_global_phase(bloq.global_phase)
-        with decomposed.if_test(0, 1):
+        with decomposed.if_(0, 1):
             decomposed.add_global_phase(branch.then.global_phase)
             for instruction in branch.then.instructions:
                 decomposed.add(instruction.op, instruction.qreg)
@@ -432,7 +432,7 @@ class TestQubitCircuit:
         def _measure_then_flip(op, bloq):
             (bit,) = bloq.add_aux_creg()
             bloq.add(Mz, 0, bit)
-            with bloq.if_test(bit, 1):
+            with bloq.if_(bit, 1):
                 bloq.add(gates.X, 0)
 
         op = modifier(MeasureThenFlip)
@@ -499,7 +499,7 @@ class TestQubitCircuit:
         qc.add(Mz, qreg=0, creg=0)
 
         cbit = 0
-        with qc.if_test(cbit, 1):
+        with qc.if_(cbit, 1):
             qc.add(gates.X, qreg=0)
             qc.add(gates.X, qreg=1)
 
@@ -515,7 +515,7 @@ class TestQubitCircuit:
         qc.add(Mz, qreg=0, creg=0)
 
         cbit = 0
-        with qc.if_test(cbit, 0, "NEQ"):
+        with qc.if_(cbit, 0, "NEQ"):
             qc.add(gates.X, qreg=0)
             qc.add(gates.X, qreg=1)
 
@@ -531,7 +531,7 @@ class TestQubitCircuit:
         qc.add(Mz, qreg=0, creg=0)
 
         cbit = 0
-        with qc.if_test(cbit, 0, "GT"):
+        with qc.if_(cbit, 0, "GT"):
             qc.add(gates.X, qreg=0)
             qc.add(gates.X, qreg=1)
 
@@ -913,7 +913,7 @@ class TestQubitCircuit:
     )
     def test_latex_code_conditional_blocks(self, check, value):
         qc = QubitCircuit(1, num_cbits=1, reverse_states=True)
-        with qc.if_test(0, value, check):
+        with qc.if_(0, value, check):
             qc.add(gates.X, qreg=0)
             qc.add(gates.X, qreg=0)
 

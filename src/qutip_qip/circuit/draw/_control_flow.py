@@ -13,7 +13,7 @@ def instructions_with_classical_controls(
     with the classical bits that decide whether it runs.
 
     The bits come in two groups, by how their mark is drawn. A bit gets a
-    filled mark when the instruction is in the if_test body of the branch
+    filled mark when the instruction is in the if_ body of the branch
     that reads the bit, and an open mark when it is in the otherwise body.
     """
     for instruction in bloq.instructions:

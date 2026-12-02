@@ -56,7 +56,7 @@ def modify_bloq(
 
             case Branch(condition, then, otherwise):
                 creg = tuple(creg_map[bit] for bit in condition.creg)
-                with builder.if_test(creg, condition.value, condition.check):
+                with builder.if_(creg, condition.value, condition.check):
                     modify_bloq(then, *func_args)
 
                 if otherwise is not None:
