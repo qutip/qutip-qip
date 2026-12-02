@@ -254,6 +254,7 @@ class BloqBuilder:
             num_qreg=bloq.num_qreg, num_creg=bloq.num_creg, qreg_dim=bloq.qreg_dim
         )
         builder._aux_qreg_dim = list(bloq.aux_qreg_dim)
+        builder.release_aux_qreg(builder.aux_qreg)
         builder._num_aux_creg = bloq.num_aux_creg
         builder._global_phase = bloq.global_phase
         builder._op_instructions = list(bloq.instructions)
