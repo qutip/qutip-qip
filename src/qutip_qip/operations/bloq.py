@@ -3,7 +3,6 @@ from collections import defaultdict
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from functools import cached_property
 from typing import Self
 
 from qutip_qip.operations.conditional import ClassicalControlCheck, Condition
@@ -33,7 +32,7 @@ class Bloq:
     global_phase: float = 0.0
     instructions: tuple[BloqInstruction, ...] = ()
 
-    @cached_property
+    @property
     def is_unitary(self: Self) -> bool:
         """Whether every instruction applies a unitary op."""
         return all(
