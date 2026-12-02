@@ -209,6 +209,23 @@ def test_layout_draws_the_condition_each_gate_runs_under():
     assert tr._render_strs["bot_frame"][1] == "                               ≠     "
 
 
+def test_layout_merges_nested_conditions_on_same_cbits():
+    qc = QubitCircuit(1, num_cbits=2)
+    with qc.if_((0, 1), 0):
+        qc.add(X, qreg=0)
+    with qc.else_():
+        with qc.if_((0, 1), 1):
+            qc.add(X, qreg=0)
+        with qc.else_():
+            qc.add(X, qreg=0)
+
+    tr = TextRenderer(qc)
+    tr.layout()
+    assert tr._render_strs["mid_frame"][2] == " c1 :═════□══════█══════□═════"
+    assert tr._render_strs["mid_frame"][1] == " c0 :═════□══════□══════█═════"
+    assert tr._render_strs["bot_frame"][1] == "                        ≥     "
+
+
 @pytest.mark.parametrize(
     ("gate", "qubits"),
     [(CX, (0, 1)), (TOFFOLI, (0, 1, 2)), (SWAP, (0, 2))],
