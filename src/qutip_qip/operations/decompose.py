@@ -97,6 +97,13 @@ def _inline(
 # Decomposition logic for Modifier
 
 
+def _require_unitary_rule(op: Op, bloq: Bloq) -> None:
+    if not bloq.is_unitary:
+        raise NotImplementedError(
+            f"{op!r}: no generic rule for a target whose rule is not unitary."
+        )
+
+
 def _reserve_aux(builder: BloqBuilder, bloq: Bloq) -> None:
     for dim in bloq.aux_qreg_dim:
         builder.add_aux_qreg(dim=dim)
@@ -106,11 +113,12 @@ def _reserve_aux(builder: BloqBuilder, bloq: Bloq) -> None:
 
 @register_op(Inverse, resolve=True)
 def _inverse(op, bloq, resolve):
-    inner = resolve(op.target)
-    _reserve_aux(bloq, inner)
+    resolved_bloq = resolve(op.target)
+    _require_unitary_rule(op, resolved_bloq)
+    _reserve_aux(bloq, resolved_bloq)
 
-    bloq.add_global_phase(-inner.global_phase)
-    for ins in reversed(inner.instructions):
+    bloq.add_global_phase(-resolved_bloq.global_phase)
+    for ins in reversed(resolved_bloq.instructions):
         bloq.add(Inverse(ins.op), ins.qreg, ins.creg)
 
 
@@ -142,10 +150,12 @@ def _controlled(op, bloq, resolve):
         bloq.add(TOFFOLI, (0, 1, aux))
 
     else:
-        inner = resolve(target)
-        _reserve_aux(bloq, inner)
+        resolved_bloq = resolve(target)
+        _require_unitary_rule(op, resolved_bloq)
+        _reserve_aux(bloq, resolved_bloq)
 
-        if inner.global_phase:  # a relative phase once controlled
-            bloq.add(PHASE(inner.global_phase), 0)
-        for ins in inner.instructions:
+        if resolved_bloq.global_phase:  # a relative phase once controlled
+            bloq.add(PHASE(resolved_bloq.global_phase), 0)
+
+        for ins in resolved_bloq.instructions:
             bloq.add(Controlled(ins.op), (0, *(q + 1 for q in ins.qreg)), ins.creg)

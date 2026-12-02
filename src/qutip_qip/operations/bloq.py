@@ -3,6 +3,7 @@ from collections import defaultdict
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from functools import cached_property
 from typing import Self
 
 from qutip_qip.operations.conditional import ClassicalControlCheck, Condition
@@ -31,6 +32,14 @@ class Bloq:
     num_aux_creg: Int = 0
     global_phase: float = 0.0
     instructions: tuple[BloqInstruction, ...] = ()
+
+    @cached_property
+    def is_unitary(self: Self) -> bool:
+        """Whether every instruction applies a unitary op."""
+        return all(
+            isinstance(instruction, OpInstruction) and instruction.op.is_unitary
+            for instruction in self.instructions
+        )
 
     # Op and Bloq are kept separate and qreg_dim, qreg_count, creg_count etc. have been copied here.
     # The only linking between them happens via the BloqRepository.
