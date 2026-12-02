@@ -245,3 +245,17 @@ class BloqBuilder:
             global_phase=self.global_phase,
             instructions=tuple(self._op_instructions),
         )
+
+    @classmethod
+    def from_bloq(cls, bloq: Bloq) -> "BloqBuilder":
+        """
+        Opposite of to_bloq, it adds all the instructions in the Bloq to a BloqBuilder and returns it.
+        """
+        builder = cls(
+            num_qreg=bloq.num_qreg, num_creg=bloq.num_creg, qreg_dim=bloq.qreg_dim
+        )
+        builder._aux_qreg_dim = list(bloq.aux_qreg_dim)
+        builder._num_aux_creg = bloq.num_aux_creg
+        builder._global_phase = bloq.global_phase
+        builder._op_instructions = list(bloq.instructions)
+        return builder
