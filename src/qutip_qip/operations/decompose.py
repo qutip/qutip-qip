@@ -1,4 +1,4 @@
-from qutip_qip.operations.bloq import Bloq, BloqBuilder
+from qutip_qip.operations.bloq import Bloq, BloqBuilder, Branch
 from qutip_qip.operations.bloq_repository import BloqRepository, register_op
 from qutip_qip.operations.controlled import Controlled
 from qutip_qip.operations.helper import modify_bloq
@@ -81,17 +81,16 @@ def _inline(
         q for dim in bloq.aux_qreg_dim for q in builder.add_aux_qreg(dim=dim)
     )
 
-    qreg_map = qreg + aux_qreg
-    creg_map = creg + aux_creg
-
-    for ins in bloq.instructions:
-        placed = OpInstruction(
-            ins.op,
-            tuple(qreg_map[q] for q in ins.qreg),
-            tuple(creg_map[c] for c in ins.creg),
-            ins.style,
-        )
-        _expand(placed, builder, repository, primitives, expanded, aux_creg_end)
+    modify_bloq(
+        bloq,
+        builder,
+        qreg_map=qreg + aux_qreg,
+        creg_map=creg + aux_creg,
+        add_instruction=lambda placed: _expand(
+            placed, builder, repository, primitives, expanded, aux_creg_end
+        ),
+        add_global_phase=builder.add_global_phase,
+    )
     builder.release_aux_qreg(aux_qreg)
 
 
