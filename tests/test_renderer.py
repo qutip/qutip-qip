@@ -203,6 +203,22 @@ def test_layout_marks_the_otherwise_body_with_an_open_control():
     assert tr._render_strs["mid_frame"][2] == " c0 :═════█══════□═════"
 
 
+@pytest.mark.parametrize(
+    ("gate", "qubits"),
+    [(CX, (0, 1)), (TOFFOLI, (0, 1, 2)), (SWAP, (0, 2))],
+)
+def test_layout_joins_classical_control_to_lowest_wire_of_gate(gate, qubits):
+    qc = QubitCircuit(3, num_cbits=1)
+    with qc.if_test(0, 1):
+        qc.add(gate, qreg=qubits)
+
+    tr = TextRenderer(qc)
+    tr.layout()
+    lines = [line for part in tr._render_strs.values() for line in part]
+    assert len({len(line) for line in lines}) == 1
+    assert "█" in tr._render_strs["mid_frame"][3]
+
+
 def test_layout_qc4(qc4):
     tr = TextRenderer(qc4)
     tr.layout()

@@ -542,6 +542,7 @@ class MatRenderer(BaseRenderer):
 
         wire_list = list(range(self.merged_wires[0], self.merged_wires[-1] + 1))
         com_xskip = self._get_xskip(wire_list, layer)
+        bridge_xskip = com_xskip + self.style.gate_margin + self.style.gate_pad
 
         if gate == std.CX:
             self._draw_control_node(controls[0], com_xskip, self.color)
@@ -655,20 +656,21 @@ class MatRenderer(BaseRenderer):
                     self.color,
                 )
 
-            # add cbridge if classical controls qubits are present
-            for c in cbits:
-                self._draw_cbridge(
-                    c,
-                    targets[0],
-                    xskip + self.style.gate_margin + gate_width / 2,
-                    self.color,
-                    is_arrow=False,
-                    is_open=c in open_cbits,
-                )
+            bridge_xskip = xskip + self.style.gate_margin + gate_width / 2
 
             self._ax.add_artist(gate_text)
             self._ax.add_patch(gate_patch)
             self._manage_layers(gate_width, wire_list, layer, xskip)
+
+        for c in cbits:
+            self._draw_cbridge(
+                c,
+                min([*targets, *controls]),
+                bridge_xskip,
+                self.color,
+                is_arrow=False,
+                is_open=c in open_cbits,
+            )
 
     def _draw_measure(self, c_pos: int, q_pos: int, layer: int) -> None:
         """

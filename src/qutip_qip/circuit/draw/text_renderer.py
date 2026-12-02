@@ -164,13 +164,10 @@ class TextRenderer(BaseRenderer):
                 else bot_frame
             )
 
-        # Adjust the frames for classical_controls
-        if len(cbits) != 0:
-            for c in cbits:
-                if c + self._qwires > sorted_targets[0]:
-                    bot_frame = bot_frame[:mid_index] + "╥" + bot_frame[mid_index + 1 :]
-                else:
-                    top_frame = top_frame[:mid_index] + "╨" + top_frame[mid_index + 1 :]
+        # The classical wires are below every qubit, so the bridge to them
+        # leaves this box only when no control sits below it.
+        if len(cbits) != 0 and min([*targets, *controls]) in targets:
+            bot_frame = bot_frame[:mid_index] + "╥" + bot_frame[mid_index + 1 :]
 
         # check for equal part lengths
         assert (
@@ -324,6 +321,7 @@ class TextRenderer(BaseRenderer):
         wire_list_control: list[int],
         width: int,
         is_top: bool,
+        below_lowest_control: str = " ",
     ) -> None:
         """
         Update the render strings for part of the multi qubit gate drawn on the control wires.
@@ -361,7 +359,9 @@ class TextRenderer(BaseRenderer):
                             bar_conn if not is_top else " " * len(bar_conn)
                         )
                         self._render_strs["bot_frame"][wire] += (
-                            bar_conn if is_top else " " * len(bar_conn)
+                            bar_conn
+                            if is_top
+                            else bar_conn.replace("│", below_lowest_control)
                         )
                     else:
                         self._render_strs["top_frame"][wire] += bar_conn
@@ -372,7 +372,9 @@ class TextRenderer(BaseRenderer):
                     self._render_strs["mid_frame"][wire] += mid_bar_conn
                     self._render_strs["bot_frame"][wire] += bar_conn
 
-    def _update_swap_gate(self, wire_list: list[int]) -> None:
+    def _update_swap_gate(
+        self, wire_list: list[int], below_lowest_mark: str = " "
+    ) -> None:
         """
         Update the render strings for the SWAP gate
         """
@@ -390,7 +392,9 @@ class TextRenderer(BaseRenderer):
             elif wire == wire_list[0]:
                 self._render_strs["top_frame"][wire] += bar_conn
                 self._render_strs["mid_frame"][wire] += cross_conn
-                self._render_strs["bot_frame"][wire] += " " * len(bar_conn)
+                self._render_strs["bot_frame"][wire] += bar_conn.replace(
+                    "│", below_lowest_mark
+                )
             else:
                 self._render_strs["top_frame"][wire] += bar_conn
                 self._render_strs["mid_frame"][wire] += mid_bar_conn
@@ -432,27 +436,23 @@ class TextRenderer(BaseRenderer):
                 # if gate.is_parametric and gate.arg_label is not None:
                 #     gate_text = gate.arg_label
 
+                sorted_targets = sorted(targets)
+                gate_wires = sorted(targets + controls)
+                gate_span = list(range(gate_wires[0], gate_wires[-1] + 1))
+                wire_list = gate_span
+
+                bridge_wires = []
+                below_gate = " "
+                if len(cbits) != 0:
+                    bridge_wires = list(range(gate_wires[0])) + list(
+                        range(cbits[0] + self._qwires, self._qwires + self._cwires)
+                    )
+                    below_gate = "║"
+                    wire_list = sorted(gate_span + bridge_wires)
+
                 if gate == std.SWAP:
-                    wire_list = list(range(min(targets), max(targets) + 1))
                     width = 4 * ceil(self.style.gate_pad) + 1
                 else:
-                    sorted_targets = sorted(targets)
-                    merged_wire = sorted_targets + controls
-
-                    if len(cbits) != 0:
-                        c_control = sorted(cbits)
-                        merged_wire += list(range(sorted_targets[0] + 1))
-                        merged_wire.sort()
-                        wire_list = list(range(merged_wire[0], merged_wire[-1] + 1))
-                        wire_list += list(
-                            range(
-                                c_control[0] + self._qwires,
-                                self._qwires + self._cwires,
-                            )
-                        )
-                    else:
-                        merged_wire.sort()
-                        wire_list = list(range(merged_wire[0], merged_wire[-1] + 1))
                     parts, width = self._draw_multiq_gate(
                         gate, gate_text, targets, controls, cbits
                     )
@@ -469,7 +469,7 @@ class TextRenderer(BaseRenderer):
 
             elif isinstance(op, Unitary):
                 if gate == std.SWAP:
-                    self._update_swap_gate(wire_list)
+                    self._update_swap_gate(gate_span, below_gate)
                 else:
                     self._update_target_multiq(
                         targets,
@@ -512,23 +512,18 @@ class TextRenderer(BaseRenderer):
                                 ),
                                 width,
                                 not is_bot,
+                                below_gate,
                             )
 
-                    if len(cbits) != 0:
-                        self._update_cbridge(
-                            targets,
-                            cbits,
-                            list(range(sorted_targets[0] + 1))
-                            + list(
-                                range(
-                                    cbits[0] + self._qwires,
-                                    self._qwires + self._cwires,
-                                )
-                            ),
-                            width,
-                            is_arrow=False,
-                            open_cbits=open_controls,
-                        )
+                if len(cbits) != 0:
+                    self._update_cbridge(
+                        targets,
+                        cbits,
+                        bridge_wires,
+                        width,
+                        is_arrow=False,
+                        open_cbits=open_controls,
+                    )
 
         max_layer_len = max(sum(layer) for layer in self._layer_list)
         self._adjust_layer_pad(
