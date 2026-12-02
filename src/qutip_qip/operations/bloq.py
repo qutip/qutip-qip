@@ -52,7 +52,7 @@ class Branch:
 
     condition: Condition
     then: Bloq
-    otherwise: Bloq | None = None
+    else_: Bloq | None = None
 
 
 class BloqBuilder:
@@ -213,16 +213,16 @@ class BloqBuilder:
         self._op_instructions.append(Branch(condition, branch_bloq))
 
     @contextmanager
-    def otherwise(self: Self) -> Generator[None, None, None]:
+    def else_(self: Self) -> Generator[None, None, None]:
         branch = self._op_instructions[-1] if self._op_instructions else None
-        if not isinstance(branch, Branch) or branch.otherwise is not None:
-            raise ValueError("otherwise must come directly after an if_ block.")
+        if not isinstance(branch, Branch) or branch.else_ is not None:
+            raise ValueError("else_ must come directly after an if_ block.")
 
         with self._branched_instructions():
             yield
             branch_bloq = self.to_bloq()
 
-        self._op_instructions[-1] = replace(branch, otherwise=branch_bloq)
+        self._op_instructions[-1] = replace(branch, else_=branch_bloq)
 
     @contextmanager
     def _branched_instructions(self: Self) -> Generator[None, None, None]:

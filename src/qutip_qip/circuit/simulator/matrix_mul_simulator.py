@@ -25,8 +25,8 @@ def _count_measurements(bloq: Bloq) -> int:
     for instruction in bloq.instructions:
         if isinstance(instruction, Branch):
             count += _count_measurements(instruction.then)
-            if instruction.otherwise is not None:
-                count += _count_measurements(instruction.otherwise)
+            if instruction.else_ is not None:
+                count += _count_measurements(instruction.else_)
         elif isinstance(instruction.op, Measurement):
             count += 1
     return count
@@ -227,7 +227,7 @@ class CircuitSimulator:
             if instruction.condition.holds(self.cbits):
                 body = instruction.then
             else:
-                body = instruction.otherwise
+                body = instruction.else_
             if body is None:
                 continue
 

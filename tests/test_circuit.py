@@ -389,11 +389,11 @@ class TestQubitCircuit:
         assert final_state == basis([2, 2], [0, 1])
 
     @pytest.mark.parametrize("bit", [0, 1])
-    def test_otherwise_runs_only_when_condition_fails(self, bit):
+    def test_else__runs_only_when_condition_fails(self, bit):
         qc = QubitCircuit(2, num_cbits=1)
         with qc.if_(0, 1):
             qc.add(gates.X, qreg=0)
-        with qc.otherwise():
+        with qc.else_():
             qc.add(gates.X, qreg=1)
 
         final_state = qc.run(basis([2, 2], [0, 0]), cbits=[bit])

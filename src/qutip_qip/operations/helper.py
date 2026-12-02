@@ -54,14 +54,14 @@ def modify_bloq(
                 creg = tuple(creg_map[bit] for bit in instruction.creg)
                 add_instruction(replace(instruction, qreg=qreg, creg=creg))
 
-            case Branch(condition, then, otherwise):
+            case Branch(condition, then, else_):
                 creg = tuple(creg_map[bit] for bit in condition.creg)
                 with builder.if_(creg, condition.value, condition.check):
                     modify_bloq(then, *func_args)
 
-                if otherwise is not None:
-                    with builder.otherwise():
-                        modify_bloq(otherwise, *func_args)
+                if else_ is not None:
+                    with builder.else_():
+                        modify_bloq(else_, *func_args)
 
 
 class Power(Modifier):

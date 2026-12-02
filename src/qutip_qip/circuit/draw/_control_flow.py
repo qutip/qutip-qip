@@ -22,9 +22,9 @@ def instructions_with_classical_controls(
             yield from instructions_with_classical_controls(
                 instruction.then, filled_controls + bits, open_controls
             )
-            if instruction.otherwise is not None:
+            if instruction.else_ is not None:
                 yield from instructions_with_classical_controls(
-                    instruction.otherwise, filled_controls, open_controls + bits
+                    instruction.else_, filled_controls, open_controls + bits
                 )
         else:
             yield instruction, filled_controls, open_controls

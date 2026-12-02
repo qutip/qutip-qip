@@ -191,11 +191,11 @@ def qc4():
     return qc
 
 
-def test_layout_marks_the_otherwise_body_with_an_open_control():
+def test_layout_marks_the_else__body_with_an_open_control():
     qc = QubitCircuit(2, num_cbits=1)
     with qc.if_(0, 1):
         qc.add(X, qreg=0)
-    with qc.otherwise():
+    with qc.else_():
         qc.add(H, qreg=1)
 
     tr = TextRenderer(qc)
