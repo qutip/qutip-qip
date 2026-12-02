@@ -15,7 +15,7 @@ from .measurement import Measurement, Mz
 from .conditional import Condition, ClassicalControlCheck
 from .bloq import Bloq, BloqBuilder, Branch
 from .bloq_repository import BloqRepository, DEFAULT_REPOSITORY, register_op
-from .helper import Power
+from .helper import Power, modify_bloq
 from .decompose import decompose
 from .old_gates import (
     rx,

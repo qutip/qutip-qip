@@ -127,5 +127,5 @@ def _Mx(op, bloq):
 @register_op(My)
 def _My(op, bloq):
     bloq.add(Sdag, 0)
-    bloq.add(Mx, 0)
+    bloq.add(Mx, 0, 0)
     bloq.add(S, 0)

@@ -10,7 +10,6 @@ from qutip_qip.operations.op import Op, OpInstruction
 from qutip_qip.typing import Int
 from qutip_qip.utils import check_limit
 
-# What a Bloq holds: an op placed on wires, or a branch between two Bloqs.
 type BloqInstruction = OpInstruction | Branch
 
 

@@ -1,6 +1,6 @@
 import operator
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 
@@ -9,7 +9,7 @@ class ClassicalControlCheck(StrEnum):
     NEQ = "NEQ"
     GT = "GT"
     LT = "LT"
-    GTE = "GTE"  # This can be subimplemented using GT - 1
+    GTE = "GTE"
     LTE = "LTE"
 
 
@@ -20,6 +20,15 @@ _COMPARISONS: dict[ClassicalControlCheck, Callable[[int, int], bool]] = {
     ClassicalControlCheck.LTE: operator.le,
     ClassicalControlCheck.GT: operator.gt,
     ClassicalControlCheck.GTE: operator.ge,
+}
+
+_OPPOSITE_CHECKS: dict[ClassicalControlCheck, ClassicalControlCheck] = {
+    ClassicalControlCheck.EQ: ClassicalControlCheck.NEQ,
+    ClassicalControlCheck.NEQ: ClassicalControlCheck.EQ,
+    ClassicalControlCheck.LT: ClassicalControlCheck.GTE,
+    ClassicalControlCheck.GTE: ClassicalControlCheck.LT,
+    ClassicalControlCheck.GT: ClassicalControlCheck.LTE,
+    ClassicalControlCheck.LTE: ClassicalControlCheck.GT,
 }
 
 
@@ -43,3 +52,7 @@ class Condition:
         for bit in self.creg:
             reading = 2 * reading + cbits[bit]
         return _COMPARISONS[self.check](reading, self.value)
+
+    def negated(self) -> "Condition":
+        """Negate the condition"""
+        return replace(self, check=_OPPOSITE_CHECKS[self.check])
