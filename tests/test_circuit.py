@@ -30,6 +30,7 @@ from qutip_qip.circuit import (
     MeasurementInstruction,
 )
 from qutip_qip.circuit.draw import TeXRenderer
+from qutip_qip.decompose import CNOT_ROTATION_DECOMPOSITION
 from qutip_qip.decompose.decompose_single_qubit_gate import _ZYZ_rotation
 from qutip_qip.operations import (
     Unitary,
@@ -384,6 +385,39 @@ class TestQubitCircuit:
 
         final_state = qc.run(basis([2, 2], [0, 0]), cbits=[1])
         assert final_state == basis([2, 2], [0, 1])
+
+    @pytest.mark.parametrize("bit", [0, 1])
+    def test_otherwise_runs_only_when_condition_fails(self, bit):
+        qc = QubitCircuit(2, num_cbits=1)
+        with qc.if_test(0, 1):
+            qc.add(gates.X, qreg=0)
+        with qc.otherwise():
+            qc.add(gates.X, qreg=1)
+
+        final_state = qc.run(basis([2, 2], [0, 0]), cbits=[bit])
+        assert final_state == basis([2, 2], [bit, 1 - bit])
+
+    @pytest.mark.parametrize("bit", [0, 1])
+    def test_decompose_keeps_branch(self, bit):
+        qc = QubitCircuit(1, num_cbits=1)
+        with qc.if_test(0, 1):
+            qc.add(gates.H, qreg=0)
+        bloq = qc.decompose(
+            CNOT_ROTATION_DECOMPOSITION, frozenset({gates.RX, gates.RY})
+        )
+        (branch,) = bloq.instructions
+
+        # Nothing runs a Bloq yet, so it is copied into a circuit by hand.
+        decomposed = QubitCircuit(1, num_cbits=1)
+        decomposed.add_global_phase(bloq.global_phase)
+        with decomposed.if_test(0, 1):
+            decomposed.add_global_phase(branch.then.global_phase)
+            for instruction in branch.then.instructions:
+                decomposed.add(instruction.op, instruction.qreg)
+
+        state = basis(2, 0)
+        expected = qc.run(state, cbits=[bit])
+        assert (decomposed.run(state, cbits=[bit]) - expected).norm() < 1e-12
 
     @pytest.mark.parametrize("gate", [gates.X, gates.Y, gates.Z, gates.S, gates.T])
     def test_exceptions(self, gate):
