@@ -835,7 +835,10 @@ class QubitCircuit(QuantumCircuit):
             repository = CNOT_ROTATION_DECOMPOSITION
             names.append("CX")
 
-        primitives = frozenset(std.GATE_CLASS_MAP[name] for name in names) | {std.IDLE}
+        primitives = frozenset(std.GATE_CLASS_MAP[name] for name in names) | {
+            std.IDLE,
+            Mz,
+        }
         bloq = self.decompose(repository, primitives)
 
         qc = QubitCircuit(
