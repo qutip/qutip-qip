@@ -213,6 +213,7 @@ class TextRenderer(BaseRenderer):
         wire_list: list[int],
         width: int,
         is_arrow: bool = True,
+        open_cbits: tuple[int, ...] = (),
     ) -> None:
         """
         Update the render strings for the control bridge
@@ -232,10 +233,6 @@ class TextRenderer(BaseRenderer):
         bar_conn = " " * (width // 2) + "║" + " " * (width // 2 - 1)
         mid_bar_conn = "─" * (width // 2) + "║" + "─" * (width // 2 - 1)
         mid_bar_classical_conn = "═" * (width // 2) + "║" + "═" * (width // 2 - 1)
-        classical_conn = (
-            "═" * (width // 2) + ("╩" if is_arrow else "█") + "═" * (width // 2 - 1)
-        )
-
         classical_wire = list(map(lambda x: x + self._qwires, cbits))
         classical_wire.sort()
 
@@ -243,6 +240,14 @@ class TextRenderer(BaseRenderer):
             if wire == qubits[0]:
                 continue
             if wire in classical_wire:
+                if is_arrow:
+                    mark = "╩"
+                elif wire - self._qwires in open_cbits:
+                    mark = "□"
+                else:
+                    mark = "█"
+                classical_conn = "═" * (width // 2) + mark + "═" * (width // 2 - 1)
+
                 self._render_strs["top_frame"][wire] += bar_conn
                 self._render_strs["mid_frame"][wire] += classical_conn
                 self._render_strs["bot_frame"][wire] += (
@@ -398,7 +403,7 @@ class TextRenderer(BaseRenderer):
         self._add_wire_labels()
         instructions = instructions_with_classical_controls(self._bloq)
 
-        for op_instruction, classical_controls in instructions:
+        for op_instruction, filled_controls, open_controls in instructions:
             op = op_instruction.op
             qubits = list(op_instruction.qreg)
             cbits = list(op_instruction.creg)
@@ -414,7 +419,7 @@ class TextRenderer(BaseRenderer):
                 parts, width = self._draw_measurement_gate(qubits, cbits)
 
             elif isinstance(op, Unitary):
-                cbits = tuple(sorted(set(cbits).union(classical_controls)))
+                cbits = tuple(sorted({*cbits, *filled_controls, *open_controls}))
                 gate = op
                 gate_text = gate.name
                 targets = qubits
@@ -522,6 +527,7 @@ class TextRenderer(BaseRenderer):
                             ),
                             width,
                             is_arrow=False,
+                            open_cbits=open_controls,
                         )
 
         max_layer_len = max(sum(layer) for layer in self._layer_list)

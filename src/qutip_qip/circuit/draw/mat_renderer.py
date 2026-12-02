@@ -350,6 +350,7 @@ class MatRenderer(BaseRenderer):
         xskip: float,
         color: str,
         is_arrow: bool = True,
+        is_open: bool = False,
     ) -> None:
         """
         Draw the bridge between the classical and quantum wires for the measurement gate.
@@ -422,7 +423,8 @@ class MatRenderer(BaseRenderer):
                     c_pos * self.style.wire_sep,
                 ),
                 self._control_node_r,
-                color=color,
+                facecolor=self.style.bgcolor if is_open else color,
+                edgecolor=color,
                 zorder=self._zorder["node"],
             )
             self._ax.add_artist(target_node)
@@ -524,6 +526,7 @@ class MatRenderer(BaseRenderer):
         controls: list[int],
         cbits: list[int],
         layer: int,
+        open_cbits: tuple[int, ...] = (),
     ) -> None:
         """
         Draw the multi-qubit gate.
@@ -660,6 +663,7 @@ class MatRenderer(BaseRenderer):
                     xskip + self.style.gate_margin + gate_width / 2,
                     self.color,
                     is_arrow=False,
+                    is_open=c in open_cbits,
                 )
 
             self._ax.add_artist(gate_text)
@@ -749,7 +753,7 @@ class MatRenderer(BaseRenderer):
         self._add_wire_labels()
         instructions = instructions_with_classical_controls(self._bloq)
 
-        for instruction, classical_controls in instructions:
+        for instruction, filled_controls, open_controls in instructions:
             op = instruction.op
             qubits = instruction.qreg
             cbits = instruction.creg
@@ -769,7 +773,7 @@ class MatRenderer(BaseRenderer):
                 )
 
             elif isinstance(op, Unitary):
-                cbits = tuple(sorted(set(cbits).union(classical_controls)))
+                cbits = tuple(sorted({*cbits, *filled_controls, *open_controls}))
                 gate = op
                 controls = []
                 targets = qubits
@@ -807,7 +811,9 @@ class MatRenderer(BaseRenderer):
                     len(self._layer_list[i])
                     for i in range(self.merged_wires[0], self.merged_wires[-1] + 1)
                 ]
-                self._draw_multiq_gate(gate, targets, controls, cbits, max(find_layer))
+                self._draw_multiq_gate(
+                    gate, targets, controls, cbits, max(find_layer), open_controls
+                )
 
         self._add_wire()
         self._fig_config()

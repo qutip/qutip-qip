@@ -62,13 +62,13 @@ class TeXRenderer:
         col = []
         instructions = instructions_with_classical_controls(self._bloq)
 
-        for op_instruction, classical_controls in instructions:
+        for op_instruction, filled_controls, open_controls in instructions:
             op = op_instruction.op
             qubits = op_instruction.qreg
             cbits = op_instruction.creg
 
             if isinstance(op, Unitary):
-                cbits = tuple(sorted(set(cbits).union(classical_controls)))
+                cbits = tuple(sorted({*cbits, *filled_controls, *open_controls}))
                 gate = op
                 targets = qubits
                 controls = []
@@ -131,7 +131,9 @@ class TeXRenderer:
                         control_tag = (-1 if self.reverse_states else 1) * (
                             targets[0] - n
                         )
-                        col.append(rf" \ctrl{{{control_tag}}} ")
+                        is_open = (n - self.num_qubits) in open_controls
+                        control = r"\ctrlo" if is_open else r"\ctrl"
+                        col.append(rf" {control}{{{control_tag}}} ")
 
                     else:
                         col.append(r" \qw ")

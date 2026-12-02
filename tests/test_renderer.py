@@ -191,6 +191,18 @@ def qc4():
     return qc
 
 
+def test_layout_marks_the_otherwise_body_with_an_open_control():
+    qc = QubitCircuit(2, num_cbits=1)
+    with qc.if_test(0, 1):
+        qc.add(X, qreg=0)
+    with qc.otherwise():
+        qc.add(H, qreg=1)
+
+    tr = TextRenderer(qc)
+    tr.layout()
+    assert tr._render_strs["mid_frame"][2] == " c0 :═════█══════□═════"
+
+
 def test_layout_qc4(qc4):
     tr = TextRenderer(qc4)
     tr.layout()
