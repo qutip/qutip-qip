@@ -17,7 +17,7 @@ from qutip_qip.operations.unitary import (
 from qutip_qip.typing import Int
 
 
-def modify_bloq(
+def remap_bloq(
     bloq: Bloq,
     builder: BloqBuilder,
     qreg_map: tuple[int, ...],
@@ -57,11 +57,11 @@ def modify_bloq(
             case Branch(condition, then, else_):
                 creg = tuple(creg_map[bit] for bit in condition.creg)
                 with builder.if_(creg, condition.value, condition.check):
-                    modify_bloq(then, *func_args)
+                    remap_bloq(then, *func_args)
 
                 if else_ is not None:
                     with builder.else_():
-                        modify_bloq(else_, *func_args)
+                        remap_bloq(else_, *func_args)
 
 
 class Power(Modifier):

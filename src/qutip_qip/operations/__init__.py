@@ -15,7 +15,7 @@ from .measurement import Measurement, Mz
 from .conditional import Condition, ClassicalControlCheck
 from .bloq import Bloq, BloqBuilder, Branch
 from .bloq_repository import BloqRepository, DEFAULT_REPOSITORY, register_op
-from .helper import Power, modify_bloq
+from .helper import Power, remap_bloq
 from .decompose import decompose
 from .old_gates import (
     rx,
@@ -73,7 +73,7 @@ __all__ = [
     "Branch",
     "Condition",
     "ClassicalControlCheck",
-    "modify_bloq",
+    "remap_bloq",
     "Mz",
     "rx",
     "ry",

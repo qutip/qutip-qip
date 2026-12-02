@@ -1,7 +1,7 @@
 from qutip_qip.operations.bloq import Bloq, BloqBuilder, Branch
 from qutip_qip.operations.bloq_repository import BloqRepository, register_op
 from qutip_qip.operations.controlled import Controlled
-from qutip_qip.operations.helper import modify_bloq
+from qutip_qip.operations.helper import remap_bloq
 from qutip_qip.operations.inverse import Inverse
 from qutip_qip.operations.gates import PHASE, TOFFOLI, X
 from qutip_qip.operations.op import Op, OpInstruction, get_op_class
@@ -81,7 +81,7 @@ def _inline(
         q for dim in bloq.aux_qreg_dim for q in builder.add_aux_qreg(dim=dim)
     )
 
-    modify_bloq(
+    remap_bloq(
         bloq,
         builder,
         qreg_map=qreg + aux_qreg,
