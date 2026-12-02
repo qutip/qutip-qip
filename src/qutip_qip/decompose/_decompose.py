@@ -1,6 +1,6 @@
 import numpy as np
 
-from qutip_qip.decompose.cnot_rotation import CNOT_ROTATION_BASIS
+from qutip_qip.decompose.cnot_rotation import CNOT_ROTATION_DECOMPOSITION
 from qutip_qip.operations import register_op
 from qutip_qip.operations.gates import (
     RX,
@@ -16,13 +16,13 @@ from qutip_qip.operations.gates import (
 
 PI = np.pi
 
-CZ_BASIS = CNOT_ROTATION_BASIS.scope()
-ISWAP_BASIS = CNOT_ROTATION_BASIS.scope()
-SQRTSWAP_BASIS = CNOT_ROTATION_BASIS.scope()
-SQRTISWAP_BASIS = CNOT_ROTATION_BASIS.scope()
+CZ_DECOMPOSITION = CNOT_ROTATION_DECOMPOSITION.scope()
+ISWAP_DECOMPOSITION = CNOT_ROTATION_DECOMPOSITION.scope()
+SQRTSWAP_DECOMPOSITION = CNOT_ROTATION_DECOMPOSITION.scope()
+SQRTISWAP_DECOMPOSITION = CNOT_ROTATION_DECOMPOSITION.scope()
 
 
-@register_op(CX, repository=CZ_BASIS)
+@register_op(CX, repository=CZ_DECOMPOSITION)
 def _CX(op, bloq):
     ctrl, target = bloq.qreg
 
@@ -31,7 +31,7 @@ def _CX(op, bloq):
     bloq.add(RY(PI / 2), target)
 
 
-@register_op(CX, repository=ISWAP_BASIS)
+@register_op(CX, repository=ISWAP_DECOMPOSITION)
 def _CX(op, bloq):
     ctrl, target = bloq.qreg
 
@@ -45,7 +45,7 @@ def _CX(op, bloq):
     bloq.add(RZ(PI / 2), target)
 
 
-@register_op(SWAP, repository=ISWAP_BASIS)
+@register_op(SWAP, repository=ISWAP_DECOMPOSITION)
 def _SWAP(op, bloq):
     bloq.add_global_phase(PI / 4)
     bloq.add(ISWAP, (0, 1))
@@ -56,7 +56,7 @@ def _SWAP(op, bloq):
     bloq.add(RX(-PI / 2), 0)
 
 
-@register_op(CX, repository=SQRTSWAP_BASIS)
+@register_op(CX, repository=SQRTSWAP_DECOMPOSITION)
 def _CX(op, bloq):
     ctrl, target = bloq.qreg
 
@@ -69,7 +69,7 @@ def _CX(op, bloq):
     bloq.add(RZ(-PI / 2), ctrl)
 
 
-@register_op(CX, repository=SQRTISWAP_BASIS)
+@register_op(CX, repository=SQRTISWAP_DECOMPOSITION)
 def _CX(op, bloq):
     ctrl, target = bloq.qreg
 

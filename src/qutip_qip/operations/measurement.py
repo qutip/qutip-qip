@@ -5,8 +5,11 @@ from abc import ABC, abstractmethod
 
 from qutip import basis, Qobj
 from qutip.measurement import measurement_statistics
-from qutip_qip.operations import expand_operator
-from .op import Op
+
+from qutip_qip.operations.bloq_repository import register_op
+from qutip_qip.operations.gates import H, S, Sdag
+from qutip_qip.operations.op import Op
+from qutip_qip.operations.utils import expand_operator
 
 __all__ = ["Mz", "Mx", "My"]
 
@@ -112,3 +115,17 @@ class My(Measurement):
         plus_y = (basis(2, 0) + 1j * basis(2, 1)).unit()
         minus_y = (basis(2, 0) - 1j * basis(2, 1)).unit()
         return [plus_y * plus_y.dag(), minus_y * minus_y.dag()]
+
+
+@register_op(Mx)
+def _Mx(op, bloq):
+    bloq.add(H, 0)
+    bloq.add(Mz, 0, 0)
+    bloq.add(H, 0)
+
+
+@register_op(My)
+def _My(op, bloq):
+    bloq.add(Sdag, 0)
+    bloq.add(Mx, 0, 0)
+    bloq.add(S, 0)

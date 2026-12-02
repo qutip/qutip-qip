@@ -5,7 +5,7 @@ import tempfile
 import pytest
 import numpy as np
 from qutip import qeye
-from qutip_qip.decompose.cnot_rotation import CNOT_ROTATION_BASIS
+from qutip_qip.decompose.cnot_rotation import CNOT_ROTATION_DECOMPOSITION
 from qutip_qip.operations import BloqBuilder, decompose, expand_operator
 from qutip_qip.operations.gates import CX, RX, RY, RZ
 
@@ -36,7 +36,7 @@ def _gate_matrix(*ops):
     for op in ops:
         builder.add(op, builder.qreg)
     bloq = decompose(
-        builder.to_bloq(), CNOT_ROTATION_BASIS, frozenset({CX, RX, RY, RZ})
+        builder.to_bloq(), CNOT_ROTATION_DECOMPOSITION, frozenset({CX, RX, RY, RZ})
     )
 
     dims = list(bloq.qreg_dim + bloq.aux_qreg_dim)

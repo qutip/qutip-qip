@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from functools import reduce
 from itertools import product
 from operator import mul
@@ -5,29 +6,30 @@ from typing import Self
 import numpy as np
 
 from qutip import ket2dm, Qobj
-from qutip_qip.operations.conditional import Cbz, Cbnz
 from qutip.measurement import measurement_statistics
 from qutip_qip.circuit.simulator import CircuitResult
-from qutip_qip.operations import expand_operator, Measurement
+from qutip_qip.operations import (
+    expand_operator,
+    Bloq,
+    Branch,
+    Measurement,
+    OpInstruction,
+    Unitary,
+)
 
 
-def _decimal_to_binary(decimal, length):
-    binary = [int(s) for s in "{0:#b}".format(decimal)[2:]]
-    return [0] * (length - len(binary)) + binary
+def _count_measurements(bloq: Bloq) -> int:
+    """Counts the measurements in a Bloq, including those inside branches."""
 
-
-def _check_classical_control_value(classical_controls, classical_control_value, cbits):
-    """Check if the gate should be executed, depending on the current value of classical bits."""
-    matched = np.empty(len(classical_controls), dtype=bool)
-    cbits_conditions = _decimal_to_binary(
-        classical_control_value,
-        len(classical_controls),
-    )
-    for i in range(len(classical_controls)):
-        cbit_index = classical_controls[i]
-        control_value = cbits_conditions[i]
-        matched[i] = cbits[cbit_index] == control_value
-    return all(matched)
+    count = 0
+    for instruction in bloq.instructions:
+        if isinstance(instruction, Branch):
+            count += _count_measurements(instruction.then)
+            if instruction.else_ is not None:
+                count += _count_measurements(instruction.else_)
+        elif isinstance(instruction.op, Measurement):
+            count += 1
+    return count
 
 
 class CircuitSimulator:
@@ -61,11 +63,6 @@ class CircuitSimulator:
         self._qc = qc
         self.dims = qc.dims
         self.mode = mode
-        self._label_map = {
-            circ_instruction.operation: index
-            for index, circ_instruction in enumerate(qc.instructions)
-            if circ_instruction.is_label_instruction()
-        }
 
     @property
     def qc(self):
@@ -112,7 +109,8 @@ class CircuitSimulator:
             self._state = None
         self._state_dims = state.dims.copy()  # Record the dimension of the state.
         self._probability = 1
-        self._op_index = 0
+        self._pending_instructions = self._instructions_in_run_order(self.qc.to_bloq())
+
         self._measure_results = measure_results
         self._measure_ind = 0
         if self.mode == "state_vector_simulator":
@@ -171,10 +169,7 @@ class CircuitSimulator:
         with a single bar representing the corresponding probability.
         """
         self.initialize(state, cbits, measure_results)
-
-        num_instructions = len(self.qc.instructions)
-        while self._op_index < num_instructions:
-            self.step()
+        while self.step():
             if self._state is None:
                 # TODO This only happens if there is predefined post-selection on the measurement results and the measurement results is exactly 0. This needs to be improved.
                 break
@@ -204,14 +199,7 @@ class CircuitSimulator:
         states = []
         cbits_results = []
 
-        num_measurements = len(
-            list(
-                filter(
-                    lambda x: x.is_measurement_instruction(),
-                    self.qc.instructions,
-                )
-            )
-        )
+        num_measurements = _count_measurements(self.qc.to_bloq())
 
         for results in product("01", repeat=num_measurements):
             run_result = self.run(state, cbits=cbits, measure_results=results)
@@ -223,59 +211,62 @@ class CircuitSimulator:
 
         return CircuitResult(states, probabilities, cbits_results)
 
-    def step(self: Self) -> None:
+    def _instructions_in_run_order(self: Self, bloq: Bloq) -> Iterator[OpInstruction]:
         """
-        Return state after one step of circuit evolution
-        (gate or measurement).
+        Gives the op instructions of a Bloq one at a time, in the order they
+        run.
+
+        A branch is decided only when the run reaches it, so its condition
+        sees the classical bits as they are at that moment.
+        """
+        for instruction in bloq.instructions:
+            if not isinstance(instruction, Branch):
+                yield instruction
+                continue
+
+            if instruction.condition.holds(self.cbits):
+                body = instruction.then
+            else:
+                body = instruction.else_
+            if body is None:
+                continue
+
+            if self.mode == "state_vector_simulator":
+                self._state = np.exp(1j * body.global_phase) * self._state
+            yield from self._instructions_in_run_order(body)
+
+    def step(self: Self) -> bool:
+        """
+        Runs the next instruction of the circuit.
+
+        Returns
+        -------
+        bool
+            False when the circuit has no instruction left to run.
         """
 
-        current_instruction = self.qc.instructions[self._op_index]
+        instruction = next(self._pending_instructions, None)
+        if instruction is None:
+            return False
 
-        if current_instruction.is_gate_instruction():
-            gate = current_instruction.operation
-            qubits = current_instruction.qubits
-            classical_controls = current_instruction.cbits
-            classical_control_value = current_instruction.cbits_ctrl_value
-
-            if len(classical_controls) > 0:
-                apply_gate = _check_classical_control_value(
-                    classical_controls, classical_control_value, self.cbits
+        op = instruction.op
+        if isinstance(op, Unitary):
+            if self.mode == "state_vector_simulator":
+                self._state = self._evolve_state_einsum(
+                    op, instruction.qreg, self._state
                 )
             else:
-                apply_gate = True
+                self._state = self._evolve_state(op, instruction.qreg, self._state)
 
-            if not apply_gate:
-                self._op_index += 1
-                return
-            if self.mode == "state_vector_simulator":
-                self._state = self._evolve_state_einsum(gate, qubits, self._state)
-            else:
-                self._state = self._evolve_state(gate, qubits, self._state)
-
-        elif current_instruction.is_measurement_instruction():
-            targets = current_instruction.qubits
-            classical_store = current_instruction.cbits
+        elif isinstance(op, Measurement):
             self._state = self._apply_measurement(
-                current_instruction.operation, targets, classical_store
+                op, instruction.qreg, instruction.creg
             )
 
-        elif current_instruction.is_conditional_instruction():
-            op = current_instruction.operation
-
-            if (
-                isinstance(op, Cbz) and self.cbits[current_instruction.cbits[0]] == 0
-            ) or (
-                isinstance(op, Cbnz) and self.cbits[current_instruction.cbits[0]] == 1
-            ):
-                self._op_index = self._label_map[op.label]
-
-        elif current_instruction.is_label_instruction():
-            pass
-
         else:
-            raise ValueError(f"Invalid operation {current_instruction}")
+            raise ValueError(f"Invalid operation {instruction}")
 
-        self._op_index += 1
+        return True
 
     def _evolve_state(self, operation, targets_indices, state):
         """

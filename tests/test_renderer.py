@@ -191,6 +191,57 @@ def qc4():
     return qc
 
 
+def test_layout_draws_the_condition_each_gate_runs_under():
+    qc = QubitCircuit(1, num_cbits=2)
+    with qc.if_(0, 0):
+        qc.add(X, qreg=0)
+    with qc.else_():
+        qc.add(X, qreg=0)
+    with qc.if_((0, 1), 2):
+        qc.add(X, qreg=0)
+    with qc.else_():
+        qc.add(X, qreg=0)
+
+    tr = TextRenderer(qc)
+    tr.layout()
+    assert tr._render_strs["mid_frame"][2] == " c1 :═════║══════║══════□══════□═════"
+    assert tr._render_strs["mid_frame"][1] == " c0 :═════□══════█══════█══════█═════"
+    assert tr._render_strs["bot_frame"][1] == "                               ≠     "
+
+
+def test_layout_merges_nested_conditions_on_same_cbits():
+    qc = QubitCircuit(1, num_cbits=2)
+    with qc.if_((0, 1), 0):
+        qc.add(X, qreg=0)
+    with qc.else_():
+        with qc.if_((0, 1), 1):
+            qc.add(X, qreg=0)
+        with qc.else_():
+            qc.add(X, qreg=0)
+
+    tr = TextRenderer(qc)
+    tr.layout()
+    assert tr._render_strs["mid_frame"][2] == " c1 :═════□══════█══════□═════"
+    assert tr._render_strs["mid_frame"][1] == " c0 :═════□══════□══════█═════"
+    assert tr._render_strs["bot_frame"][1] == "                        ≥     "
+
+
+@pytest.mark.parametrize(
+    ("gate", "qubits"),
+    [(CX, (0, 1)), (TOFFOLI, (0, 1, 2)), (SWAP, (0, 2))],
+)
+def test_layout_joins_classical_control_to_lowest_wire_of_gate(gate, qubits):
+    qc = QubitCircuit(3, num_cbits=1)
+    with qc.if_(0, 1):
+        qc.add(gate, qreg=qubits)
+
+    tr = TextRenderer(qc)
+    tr.layout()
+    lines = [line for part in tr._render_strs.values() for line in part]
+    assert len({len(line) for line in lines}) == 1
+    assert "█" in tr._render_strs["mid_frame"][3]
+
+
 def test_layout_qc4(qc4):
     tr = TextRenderer(qc4)
     tr.layout()
@@ -210,8 +261,8 @@ def test_layout_qc4(qc4):
             " q2 :─────█───────│───────│─────┤ ii ├───",
             " q3 :─────────────█───────│────────█─────",
             " q4 :─────────────█───────█────────█─────",
-            " c0 :═════█══════════════════════════════",
-            " c1 :═════█═══════█═══════█══════════════",
+            " c0 :═════□══════════════════════════════",
+            " c1 :═════□═══════█═══════█══════════════",
         ],
         "bot_frame": [
             "        └─╥─┘     ║       ║              ",
