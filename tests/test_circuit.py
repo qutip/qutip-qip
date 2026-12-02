@@ -33,6 +33,8 @@ from qutip_qip.circuit.draw import TeXRenderer
 from qutip_qip.decompose import CNOT_ROTATION_DECOMPOSITION
 from qutip_qip.decompose.decompose_single_qubit_gate import _ZYZ_rotation
 from qutip_qip.operations import (
+    Controlled,
+    Inverse,
     Unitary,
     gate_sequence_product,
     expand_operator,
@@ -418,6 +420,26 @@ class TestQubitCircuit:
         state = basis(2, 0)
         expected = qc.run(state, cbits=[bit])
         assert (decomposed.run(state, cbits=[bit]) - expected).norm() < 1e-12
+
+    @pytest.mark.parametrize("modifier", [Inverse, Controlled])
+    def test_modifier_rejects_target_whose_rule_is_not_unitary(self, modifier):
+        class MeasureThenFlip(Unitary):
+            num_qreg = 1
+
+        repository = CNOT_ROTATION_DECOMPOSITION.scope()
+
+        @repository.register(MeasureThenFlip)
+        def _measure_then_flip(op, bloq):
+            (bit,) = bloq.add_aux_creg()
+            bloq.add(Mz, 0, bit)
+            with bloq.if_test(bit, 1):
+                bloq.add(gates.X, 0)
+
+        op = modifier(MeasureThenFlip)
+        qc = QubitCircuit(op.num_qreg)
+        qc.add(op, qreg=range(op.num_qreg))
+        with pytest.raises(NotImplementedError, match="not unitary"):
+            qc.decompose(repository, frozenset({gates.X, Mz}))
 
     @pytest.mark.parametrize("gate", [gates.X, gates.Y, gates.Z, gates.S, gates.T])
     def test_exceptions(self, gate):
