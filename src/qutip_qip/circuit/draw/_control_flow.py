@@ -1,30 +1,67 @@
 from collections.abc import Iterator
 
-from qutip_qip.operations import Bloq, Branch, OpInstruction
+from qutip_qip.operations import (
+    Bloq,
+    Branch,
+    ClassicalControlCheck,
+    Condition,
+    OpInstruction,
+)
+
+COMPARISON_SYMBOLS: dict[ClassicalControlCheck, str] = {
+    ClassicalControlCheck.NEQ: "≠",
+    ClassicalControlCheck.GT: ">",
+    ClassicalControlCheck.LT: "<",
+    ClassicalControlCheck.GTE: "≥",
+    ClassicalControlCheck.LTE: "≤",
+}
 
 
 def instructions_with_classical_controls(
-    bloq: Bloq,
-    filled_controls: tuple[int, ...] = (),
-    open_controls: tuple[int, ...] = (),
-) -> Iterator[tuple[OpInstruction, tuple[int, ...], tuple[int, ...]]]:
+    bloq: Bloq, conditions: tuple[Condition, ...] = ()
+) -> Iterator[tuple[OpInstruction, tuple[int, ...], tuple[int, ...], dict[int, str]]]:
     """
     Gives every op instruction of a Bloq in the order it was added, each
-    with the classical bits that decide whether it runs.
-
-    The bits come in two groups, by how their mark is drawn. A bit gets a
-    filled mark when the instruction is in the if_ body of the branch
-    that reads the bit, and an open mark when it is in the otherwise body.
+    with the marks that show the conditions it runs under.
     """
     for instruction in bloq.instructions:
-        if isinstance(instruction, Branch):
-            bits = instruction.condition.creg
-            yield from instructions_with_classical_controls(
-                instruction.then, filled_controls + bits, open_controls
-            )
-            if instruction.else_ is not None:
+        match instruction:
+            case OpInstruction():
+                yield instruction, *_classical_control_marks(conditions)
+
+            case Branch(condition, then, else_):
                 yield from instructions_with_classical_controls(
-                    instruction.else_, filled_controls, open_controls + bits
+                    then, conditions + (condition,)
                 )
-        else:
-            yield instruction, filled_controls, open_controls
+                if else_ is not None:
+                    yield from instructions_with_classical_controls(
+                        else_, conditions + (condition.negated(),)
+                    )
+
+
+def _classical_control_marks(
+    conditions: tuple[Condition, ...],
+) -> tuple[tuple[int, ...], tuple[int, ...], dict[int, str]]:
+    """
+    Gives the bits with a filled mark, the bits with an open mark, and the
+    comparison symbols by the bit each is drawn under.
+
+    The marks of a condition spell the number its bits are compared with,
+    a filled mark for a 1 and an open mark for a 0. A comparison other than
+    equality is also named, under the lowest bit of the condition.
+    """
+    filled, open_, comparisons = [], [], {}
+    for condition in conditions:
+        bits, check, value = condition.creg, condition.check, condition.value
+
+        # One bit that is not 1 has to be 0, which a mark alone can say.
+        if check is ClassicalControlCheck.NEQ and len(bits) == 1:
+            check, value = ClassicalControlCheck.EQ, 1 - value
+
+        binary_digits = format(value, f"0{len(bits)}b")
+        filled += [bit for bit, digit in zip(bits, binary_digits) if digit == "1"]
+        open_ += [bit for bit, digit in zip(bits, binary_digits) if digit == "0"]
+        if check in COMPARISON_SYMBOLS:
+            comparisons[min(bits)] = COMPARISON_SYMBOLS[check]
+
+    return tuple(filled), tuple(open_), comparisons

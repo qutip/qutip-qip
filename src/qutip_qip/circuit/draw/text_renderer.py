@@ -211,6 +211,7 @@ class TextRenderer(BaseRenderer):
         width: int,
         is_arrow: bool = True,
         open_cbits: tuple[int, ...] = (),
+        comparisons: dict[int, str] | None = None,
     ) -> None:
         """
         Update the render strings for the control bridge
@@ -232,25 +233,30 @@ class TextRenderer(BaseRenderer):
         mid_bar_classical_conn = "═" * (width // 2) + "║" + "═" * (width // 2 - 1)
         classical_wire = list(map(lambda x: x + self._qwires, cbits))
         classical_wire.sort()
+        comparisons = comparisons or {}
 
         for wire in wire_list:
             if wire == qubits[0]:
                 continue
             if wire in classical_wire:
+                cbit = wire - self._qwires
                 if is_arrow:
                     mark = "╩"
-                elif wire - self._qwires in open_cbits:
+                elif cbit in open_cbits:
                     mark = "□"
                 else:
                     mark = "█"
                 classical_conn = "═" * (width // 2) + mark + "═" * (width // 2 - 1)
 
+                # The bridge ends at its lowest mark, and a comparison symbol
+                # goes right under its mark.
+                below_mark = " " if wire == classical_wire[0] else "║"
+                below_mark = comparisons.get(cbit, below_mark)
+
                 self._render_strs["top_frame"][wire] += bar_conn
                 self._render_strs["mid_frame"][wire] += classical_conn
-                self._render_strs["bot_frame"][wire] += (
-                    " " * len(bar_conn)
-                    if wire < classical_wire[-1] or len(classical_wire) == 1
-                    else bar_conn
+                self._render_strs["bot_frame"][wire] += bar_conn.replace(
+                    "║", below_mark
                 )
             else:
                 self._render_strs["top_frame"][wire] += bar_conn
@@ -407,7 +413,7 @@ class TextRenderer(BaseRenderer):
         self._add_wire_labels()
         instructions = instructions_with_classical_controls(self._bloq)
 
-        for op_instruction, filled_controls, open_controls in instructions:
+        for op_instruction, filled_controls, open_controls, comparisons in instructions:
             op = op_instruction.op
             qubits = list(op_instruction.qreg)
             cbits = list(op_instruction.creg)
@@ -523,6 +529,7 @@ class TextRenderer(BaseRenderer):
                         width,
                         is_arrow=False,
                         open_cbits=open_controls,
+                        comparisons=comparisons,
                     )
 
         max_layer_len = max(sum(layer) for layer in self._layer_list)

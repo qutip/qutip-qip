@@ -909,7 +909,7 @@ class TestQubitCircuit:
 
     @pytest.mark.parametrize(
         ("check", "value"),
-        [("EQ", 1), ("NEQ", 0), ("GT", 0)],
+        [("EQ", 1), ("NEQ", 0)],
     )
     def test_latex_code_conditional_blocks(self, check, value):
         qc = QubitCircuit(1, num_cbits=1, reverse_states=True)

@@ -351,6 +351,7 @@ class MatRenderer(BaseRenderer):
         color: str,
         is_arrow: bool = True,
         is_open: bool = False,
+        comparison: str = "",
     ) -> None:
         """
         Draw the bridge between the classical and quantum wires for the measurement gate.
@@ -428,6 +429,19 @@ class MatRenderer(BaseRenderer):
                 zorder=self._zorder["node"],
             )
             self._ax.add_artist(target_node)
+
+        # The symbol goes beside the mark, clear of the wire and the bridge.
+        if comparison:
+            self._ax.text(
+                xskip + 2 * self._control_node_r,
+                c_pos * self.style.wire_sep - 2 * self._control_node_r,
+                comparison,
+                color=self.style.wire_color,
+                fontsize=self.style.fontsize,
+                ha="left",
+                va="top",
+                zorder=self._zorder["node"],
+            )
 
     def _draw_swap_mark(self, pos: int, xskip: int, color: str) -> None:
         """
@@ -526,7 +540,8 @@ class MatRenderer(BaseRenderer):
         controls: list[int],
         cbits: list[int],
         layer: int,
-        open_cbits: tuple[int, ...] = (),
+        open_cbits: tuple[int, ...],
+        comparisons: dict[int, str],
     ) -> None:
         """
         Draw the multi-qubit gate.
@@ -670,6 +685,7 @@ class MatRenderer(BaseRenderer):
                 self.color,
                 is_arrow=False,
                 is_open=c in open_cbits,
+                comparison=comparisons.get(c, ""),
             )
 
     def _draw_measure(self, c_pos: int, q_pos: int, layer: int) -> None:
@@ -755,7 +771,7 @@ class MatRenderer(BaseRenderer):
         self._add_wire_labels()
         instructions = instructions_with_classical_controls(self._bloq)
 
-        for instruction, filled_controls, open_controls in instructions:
+        for instruction, filled_controls, open_controls, comparisons in instructions:
             op = instruction.op
             qubits = instruction.qreg
             cbits = instruction.creg
@@ -814,7 +830,13 @@ class MatRenderer(BaseRenderer):
                     for i in range(self.merged_wires[0], self.merged_wires[-1] + 1)
                 ]
                 self._draw_multiq_gate(
-                    gate, targets, controls, cbits, max(find_layer), open_controls
+                    gate,
+                    targets,
+                    controls,
+                    cbits,
+                    max(find_layer),
+                    open_controls,
+                    comparisons,
                 )
 
         self._add_wire()

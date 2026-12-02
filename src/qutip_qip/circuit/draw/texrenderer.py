@@ -10,6 +10,8 @@ from typing import Callable
 from qutip_qip.circuit import QubitCircuit
 from qutip_qip.circuit.draw._control_flow import instructions_with_classical_controls
 from qutip_qip.operations import gates as std
+
+_COMPARISON_MACROS = {"≠": r"\neq", "≥": r"\geq", "≤": r"\leq"}
 from qutip_qip.operations import Measurement, Unitary
 
 
@@ -62,7 +64,7 @@ class TeXRenderer:
         col = []
         instructions = instructions_with_classical_controls(self._bloq)
 
-        for op_instruction, filled_controls, open_controls in instructions:
+        for op_instruction, filled_controls, open_controls, comparisons in instructions:
             op = op_instruction.op
             qubits = op_instruction.qreg
             cbits = op_instruction.creg
@@ -131,9 +133,19 @@ class TeXRenderer:
                         control_tag = (-1 if self.reverse_states else 1) * (
                             targets[0] - n
                         )
-                        is_open = (n - self.num_qubits) in open_controls
-                        control = r"\ctrlo" if is_open else r"\ctrl"
-                        col.append(rf" {control}{{{control_tag}}} ")
+                        cbit = n - self.num_qubits
+                        control = r"\ctrlo" if cbit in open_controls else r"\ctrl"
+                        cell = rf" {control}{{{control_tag}}} "
+
+                        if cbit in comparisons:
+                            symbol = comparisons[cbit]
+                            symbol = _COMPARISON_MACROS.get(symbol, symbol)
+                            # Drops the symbol beside the mark, clear of the bridge.
+                            cell += (
+                                r'\POS ="i","i"+<.7em,-.7em> '
+                                rf'*{{\scriptstyle {symbol}}},"i" '
+                            )
+                        col.append(cell)
 
                     else:
                         col.append(r" \qw ")
