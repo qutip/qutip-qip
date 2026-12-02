@@ -1,9 +1,13 @@
+from collections.abc import Callable
+from dataclasses import replace
 from typing import ClassVar, Self
 
 from qutip import Qobj
 
 from qutip_qip.operations.bloq_repository import register_op
+from qutip_qip.operations.bloq import Bloq, BloqBuilder, Branch
 from qutip_qip.operations.inverse import Inverse
+from qutip_qip.operations.op import OpInstruction
 from qutip_qip.operations.unitary import (
     Modifier,
     Unitary,
@@ -11,6 +15,53 @@ from qutip_qip.operations.unitary import (
     get_unitary_class,
 )
 from qutip_qip.typing import Int
+
+
+def modify_bloq(
+    bloq: Bloq,
+    builder: BloqBuilder,
+    qreg_map: tuple[int, ...],
+    creg_map: tuple[int, ...],
+    add_instruction: Callable[[OpInstruction], None],
+    add_global_phase: Callable[[float], None],
+) -> None:
+    """
+    Builds a Bloq again on a builder, keeping its branches.
+
+    Example in decompose, so for a Bloq like this.
+    H
+    Branch(c0 == 1)
+        TOFFOLI
+        Branch(c1 == 1)
+        X
+
+    <whatever H becomes>
+    Branch(c0 == 1)
+        <whatever TOFFOLI becomes>
+        Branch(c1 == 1)
+            <whatever X becomes>
+
+    add_instruction acts on the OpInstruction and add_global_phase on global_phase of Bloq.
+    """
+
+    add_global_phase(bloq.global_phase)
+    func_args = (builder, qreg_map, creg_map, add_instruction, add_global_phase)
+
+    for instruction in bloq.instructions:
+        match instruction:
+            case OpInstruction():
+                qreg = tuple(qreg_map[qubit] for qubit in instruction.qreg)
+                creg = tuple(creg_map[bit] for bit in instruction.creg)
+                add_instruction(replace(instruction, qreg=qreg, creg=creg))
+
+            case Branch(condition, then, otherwise):
+                creg = tuple(creg_map[bit] for bit in condition.creg)
+                with builder.if_test(creg, condition.value, condition.check):
+                    modify_bloq(then, *func_args)
+
+                if otherwise is not None:
+                    with builder.otherwise():
+                        modify_bloq(otherwise, *func_args)
 
 
 class Power(Modifier):

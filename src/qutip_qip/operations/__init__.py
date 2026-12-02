@@ -73,6 +73,7 @@ __all__ = [
     "Branch",
     "Condition",
     "ClassicalControlCheck",
+    "modify_bloq",
     "Mz",
     "rx",
     "ry",

@@ -1,11 +1,7 @@
 from qutip_qip.operations.bloq import Bloq, BloqBuilder
-from qutip_qip.operations.bloq_repository import (
-    BloqImpl,
-    BloqRepository,
-    DEFAULT_REPOSITORY,
-    register_op,
-)
+from qutip_qip.operations.bloq_repository import BloqRepository, register_op
 from qutip_qip.operations.controlled import Controlled
+from qutip_qip.operations.helper import modify_bloq
 from qutip_qip.operations.inverse import Inverse
 from qutip_qip.operations.gates import PHASE, TOFFOLI, X
 from qutip_qip.operations.op import Op, OpInstruction, get_op_class
@@ -71,8 +67,6 @@ def _inline(
     expanded: frozenset[Op],
     aux_creg_start: int,
 ) -> None:
-
-    builder.add_global_phase(bloq.global_phase)
 
     # Allocating the auxiliary (ancilla) qreg, creg
     # In case of creg, we can directly reuse existing aux_cregs instead of caring
