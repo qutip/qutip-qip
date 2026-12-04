@@ -26,7 +26,7 @@ def to_chain_structure(qc: QubitCircuit, setup="linear"):
     # It could be moved to the new compiler section and carefully
     # split into smaller pieces.
     N = qc.num_qubits
-    qc_t = QubitCircuit(N)
+    qc_t = QubitCircuit(N, qc.num_creg)
     qc_t.add_global_phase(qc.global_phase)
     swap_gates = [
         std.SWAP,
@@ -38,13 +38,13 @@ def to_chain_structure(qc: QubitCircuit, setup="linear"):
     ]
 
     for circ_instruction in qc.instructions:
-        gate = circ_instruction.operation
-        controls = circ_instruction.controls
-        targets = circ_instruction.targets
+        gate = circ_instruction.op
+        qubits = circ_instruction.qreg
+        cbits = circ_instruction.creg
 
         if gate in [std.CX, std.CSIGN, std.CZ]:
-            start = min([targets[0], controls[0]])
-            end = max([targets[0], controls[0]])
+            start = min([qubits[0], qubits[1]])
+            end = max([qubits[0], qubits[1]])
 
             if setup == "linear" or (setup == "circular" and (end - start) <= N // 2):
                 i = start
@@ -53,7 +53,7 @@ def to_chain_structure(qc: QubitCircuit, setup="linear"):
                         # Apply required gate if control and target are
                         # adjacent to each other, provided |control-target|
                         # is even.
-                        if end == controls[0]:
+                        if end == qubits[0]:
                             qc_t.add_gate(gate, targets=[i], controls=[i + 1])
                         else:
                             qc_t.add_gate(gate, targets=[i + 1], controls=[i])
@@ -64,7 +64,7 @@ def to_chain_structure(qc: QubitCircuit, setup="linear"):
                         # if control and target have one qubit between
                         # them, provided |control-target| is odd.
                         qc_t.add_gate(std.SWAP, targets=[i, i + 1])
-                        if end == controls[0]:
+                        if end == qubits[0]:
                             qc_t.add_gate(gate, targets=[i + 1], controls=[i + 2])
                         else:
                             qc_t.add_gate(gate, targets=[i + 2], controls=[i + 1])
@@ -92,7 +92,7 @@ def to_chain_structure(qc: QubitCircuit, setup="linear"):
                 i = 0
                 while i < (N - end + start):
                     if N + start - end - i - i == 1 and (N - end + start + 1) % 2 == 0:
-                        if end == controls[0]:
+                        if end == qubits[0]:
                             temp.add_gate(gate, targets=[i], controls=[i + 1])
                         else:
                             temp.add_gate(gate, targets=[i + 1], controls=[i])
@@ -101,7 +101,7 @@ def to_chain_structure(qc: QubitCircuit, setup="linear"):
                         N + start - end - i - i == 2 and (N - end + start + 1) % 2 == 1
                     ):
                         temp.add_gate(std.SWAP, targets=[i, i + 1])
-                        if end == controls[0]:
+                        if end == qubits[0]:
                             temp.add_gate(gate, targets=[i + 2], controls=[i + 1])
                         else:
                             temp.add_gate(gate, targets=[i + 1], controls=[i + 2])
@@ -122,63 +122,62 @@ def to_chain_structure(qc: QubitCircuit, setup="linear"):
                 j = 0
 
                 for circ_instruction in temp.instructions:
-                    gate = circ_instruction.operation
-                    targets = circ_instruction.targets
-                    controls = circ_instruction.controls
+                    gate = circ_instruction.op
+                    qubits = circ_instruction.qreg
 
                     if j < N - end - 2:
                         if gate in [std.CX, std.CSIGN, std.CZ]:
                             qc_t.add_gate(
                                 gate,
-                                targets=end + targets[0],
-                                controls=end + controls[0],
+                                targets=end + qubits[1],
+                                controls=end + qubits[0],
                             )
                         else:
                             qc_t.add_gate(
                                 gate,
                                 targets=[
-                                    (end + targets[0]) % N,
-                                    (end + targets[1]) % N,
+                                    (end + qubits[0]) % N,
+                                    (end + qubits[1]) % N,
                                 ],
                             )
                     elif j == N - end - 2:
                         if gate in [std.CX, std.CSIGN, std.CZ]:
                             qc_t.add_gate(
                                 gate,
-                                targets=end + targets[0],
-                                controls=(end + controls[0]) % N,
+                                targets=end + qubits[1],
+                                controls=(end + qubits[0]) % N,
                             )
                         else:
                             qc_t.add_gate(
                                 gate,
                                 targets=[
-                                    end + targets[0],
-                                    (end + targets[1]) % N,
+                                    end + qubits[0],
+                                    (end + qubits[1]) % N,
                                 ],
                             )
                     else:
                         if gate in [std.CX, std.CSIGN, std.CZ]:
                             qc_t.add_gate(
                                 gate,
-                                targets=(end + targets[0]) % N,
-                                controls=(end + controls[0]) % N,
+                                targets=(end + qubits[1]) % N,
+                                controls=(end + qubits[0]) % N,
                             )
                         else:
                             qc_t.add_gate(
                                 gate,
                                 targets=[
-                                    (end + targets[0]) % N,
-                                    (end + targets[1]) % N,
+                                    (end + qubits[0]) % N,
+                                    (end + qubits[1]) % N,
                                 ],
                             )
                     j = j + 1
 
             elif (end - start) == N - 1:
-                qc_t.add_gate(gate, targets=targets, controls=controls)
+                qc_t.add(gate, qubits)
 
         elif gate in swap_gates:
-            start = min(targets)
-            end = max(targets)
+            start = min(qubits)
+            end = max(qubits)
 
             if setup == "linear" or (setup == "circular" and (end - start) <= N // 2):
                 i = start
@@ -229,41 +228,38 @@ def to_chain_structure(qc: QubitCircuit, setup="linear"):
                 j = 0
 
                 for circ_instruction in temp.instructions:
-                    gate = circ_instruction.operation
-                    targets = circ_instruction.targets
+                    gate = circ_instruction.op
+                    qubits = circ_instruction.qreg
 
                     if j < N - end - 2:
                         qc_t.add_gate(
                             gate,
-                            targets=[end + targets[0], end + targets[1]],
+                            targets=[end + qubits[0], end + qubits[1]],
                         )
                     elif j == N - end - 2:
                         qc_t.add_gate(
                             gate,
                             targets=[
-                                (end + targets[0]) % N,
-                                (end + targets[1]) % N,
+                                (end + qubits[0]) % N,
+                                (end + qubits[1]) % N,
                             ],
                         )
                     else:
                         qc_t.add_gate(
                             gate,
                             targets=[
-                                (end + targets[0]) % N,
-                                (end + targets[1]) % N,
+                                (end + qubits[0]) % N,
+                                (end + qubits[1]) % N,
                             ],
                         )
                     j = j + 1
 
         else:
-            # This gate can be general quantum operations
-            # such as measurement or global phase.
-            qc_t.add_gate(
+            # This gate can be general quantum operations such as measurement.
+            qc_t.add(
                 gate,
-                targets=targets,
-                controls=controls,
-                classical_controls=circ_instruction.cbits,
-                classical_control_value=circ_instruction.cbits_ctrl_value,
+                qubits,
+                cbits,
             )
 
     return qc_t
