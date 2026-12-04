@@ -20,14 +20,14 @@ def _verify_scheduled_circuit(circuit, gate_cycle_indices):
     The input gate_cycle_indices is the scheduling result,
     i.e., a list of integers denoting the execution cycle of each gate in the circuit.
     """
+    scheduled_circuit = QubitCircuit(circuit.num_qubits)
+    for _, instruction in sorted(
+        zip(gate_cycle_indices, circuit.instructions), key=lambda pair: pair[0]
+    ):
+        scheduled_circuit.add(instruction.op, instruction.qreg)
+
     result0 = circuit.compute_unitary()
-    scheduled_gate = [[] for i in range(max(gate_cycle_indices) + 1)]
-    for i, cycles in enumerate(gate_cycle_indices):
-        scheduled_gate[cycles].append(circuit.instructions[i])
-    circuit._instructions = sum(
-        scheduled_gate, []
-    )  # FIXME do this without changing internal attribute
-    result1 = circuit.compute_unitary()
+    result1 = scheduled_circuit.compute_unitary()
     return tracedist(result0 * result1.dag(), qeye(result0.dims[0])) < 1.0e-7
 
 
@@ -120,7 +120,7 @@ def _instructions1():
 
     instruction_list = []
     for circuit_ins in circuit3.instructions:
-        if circuit_ins.operation == H:
+        if circuit_ins.op == H:
             instruction_list.append(PulseInstruction(circuit_ins, duration=1))
         else:
             instruction_list.append(PulseInstruction(circuit_ins, duration=2))
