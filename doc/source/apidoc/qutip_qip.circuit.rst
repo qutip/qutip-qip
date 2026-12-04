@@ -13,8 +13,7 @@ qutip\_qip.circuit
    .. autosummary::
    
       QubitCircuit
+      QuantumCircuit
       CircuitResult
       CircuitSimulator
-      CircuitInstruction
       UnitaryInstruction
-      MeasurementInstruction

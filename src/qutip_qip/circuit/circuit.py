@@ -12,8 +12,6 @@ from qutip import qeye, Qobj, basis, tensor
 from qutip_qip.circuit import CircuitSimulator
 from qutip_qip.circuit.instruction import (
     CircuitInstruction,
-    UnitaryInstruction,
-    MeasurementInstruction,
 )
 from qutip_qip.decompose import (
     CNOT_ROTATION_DECOMPOSITION,
@@ -147,80 +145,6 @@ class QuantumCircuit(BloqBuilder):
         sim = CircuitSimulator(self, mode)
         return sim.run_statistics(state, cbits)
 
-    def propagators(self, expand=True, ignore_measurement=False):
-        """
-        Propagator matrix calculator returning the individual
-        steps as unitary matrices operating from left to right.
-
-        Parameters
-        ----------
-        expand : bool, optional
-            Whether to expand the unitary matrices for the individual
-            steps to the full Hilbert space for num_qubits.
-            Defaults to ``True``.
-            If ``False``, the unitary matrices will not be expanded and the
-            list of unitaries will need to be combined with the list of
-            gates in order to determine which qubits the unitaries should
-            act on.
-        ignore_measurement: bool, optional
-            Whether :class:`.Measurement` operators should be ignored.
-            If set False, it will raise an error
-            when the circuit has measurement.
-
-        Returns
-        -------
-        U_list : list
-            Return list of unitary matrices for the qubit circuit.
-            The global phase of circuit is the last element of ``U_list``.
-
-        Notes
-        -----
-        If ``expand=False``, the global phase gate only returns a number.
-        Also, classical controls are be ignored.
-        """
-        U_list = []
-
-        gates = [
-            (circ_instruction.operation, circ_instruction.qubits)
-            for circ_instruction in self.instructions
-            if circ_instruction.is_gate_instruction()
-        ]
-        if len(gates) < len(self.instructions) and not ignore_measurement:
-            raise TypeError(
-                "Cannot compute the propagator of a measurement operator."
-                "Please set ignore_measurement=True."
-            )
-
-        # For Gate Instructions
-        for gate, qubits in gates:
-            qobj = gate.get_qobj()
-            if expand:
-                qobj = expand_operator(qobj, dims=self.dims, targets=qubits)
-            U_list.append(qobj)
-
-        # For Circuit's Global Phase
-        qobj = Qobj([self.global_phase])
-        if expand:
-            qobj = std.GLOBALPHASE(self.global_phase).get_expanded_qobj(
-                num_qubits=self.num_qubits
-            )
-
-        U_list.append(qobj)
-        return U_list
-
-    def compute_unitary(self):
-        """Evaluates the matrix of all the gates in a quantum circuit.
-
-        Returns
-        -------
-        circuit_unitary : :class:`qutip.Qobj`
-            Product of all gate arrays in the quantum circuit.
-        """
-        sim = CircuitSimulator(self)
-        result = sim.run(qeye(self.dims))
-        circuit_unitary = result.get_final_states()[0]
-        return circuit_unitary
-
     def draw(
         self,
         renderer="matplotlib",
@@ -344,7 +268,6 @@ class QubitCircuit(QuantumCircuit):
         self.dims = dims if dims is not None else [2] * num_qubits
 
         self.reverse_states = reverse_states
-        self._instructions: list[CircuitInstruction] = []
         self._built_count = -1
 
         if input_states:
@@ -464,12 +387,6 @@ class QubitCircuit(QuantumCircuit):
             gate_classes[gate_name] = _OldUserParametricGate
 
         self._user_gates = gate_classes
-
-    @property
-    def instructions(self) -> list[CircuitInstruction]:
-        if self._built_count != len(self._op_instructions):
-            self.build()
-        return self._instructions
 
     def add_state(
         self,
@@ -853,38 +770,79 @@ class QubitCircuit(QuantumCircuit):
             )
         return qc
 
-    def build(self: Self):
+    def propagators(self, expand=True, ignore_measurement=False):
         """
-        Converts _ops list to a frozen _instructions tuple.
+        Propagator matrix calculator returning the individual
+        steps as unitary matrices operating from left to right.
+
+        Parameters
+        ----------
+        expand : bool, optional
+            Whether to expand the unitary matrices for the individual
+            steps to the full Hilbert space for num_qubits.
+            Defaults to ``True``.
+            If ``False``, the unitary matrices will not be expanded and the
+            list of unitaries will need to be combined with the list of
+            gates in order to determine which qubits the unitaries should
+            act on.
+        ignore_measurement: bool, optional
+            Whether :class:`.Measurement` operators should be ignored.
+            If set False, it will raise an error
+            when the circuit has measurement.
+
+        Returns
+        -------
+        U_list : list
+            Return list of unitary matrices for the qubit circuit.
+            The global phase of circuit is the last element of ``U_list``.
+
+        Notes
+        -----
+        If ``expand=False``, the global phase gate only returns a number.
+        Also, classical controls are be ignored.
         """
-        self._instructions = []
-        bloq = self.to_bloq()
+        U_list = []
 
-        for op_instruction in bloq.instructions:
-            op = op_instruction.op
+        gates = [
+            (circ_instruction.operation, circ_instruction.qubits)
+            for circ_instruction in self.instructions
+            if circ_instruction.is_gate_instruction()
+        ]
+        if len(gates) < len(self.instructions) and not ignore_measurement:
+            raise TypeError(
+                "Cannot compute the propagator of a measurement operator."
+                "Please set ignore_measurement=True."
+            )
 
-            if isinstance(op, Measurement):
-                self._instructions.append(
-                    MeasurementInstruction(
-                        operation=op,
-                        qubits=op_instruction.qreg,
-                        cbits=op_instruction.creg,
-                    )
-                )
+        # For Gate Instructions
+        for gate, qubits in gates:
+            qobj = gate.get_qobj()
+            if expand:
+                qobj = expand_operator(qobj, dims=self.dims, targets=qubits)
+            U_list.append(qobj)
 
-            elif isinstance(op, Unitary):
-                self._instructions.append(
-                    UnitaryInstruction(
-                        operation=op,
-                        qubits=op_instruction.qreg,
-                        cbits=op_instruction.creg,
-                    )
-                )
+        # For Circuit's Global Phase
+        qobj = Qobj([self.global_phase])
+        if expand:
+            qobj = std.GLOBALPHASE(self.global_phase).get_expanded_qobj(
+                num_qubits=self.num_qubits
+            )
 
-            # TODO handle non-gate/non-measurement op
+        U_list.append(qobj)
+        return U_list
 
-        self._instructions = tuple(self._instructions)
-        self._built_count = len(self._op_instructions)
+    def compute_unitary(self):
+        """Evaluates the matrix of all the gates in a quantum circuit.
+
+        Returns
+        -------
+        circuit_unitary : :class:`qutip.Qobj`
+            Product of all gate arrays in the quantum circuit.
+        """
+        sim = CircuitSimulator(self)
+        result = sim.run(qeye(self.dims))
+        circuit_unitary = result.get_final_states()[0]
+        return circuit_unitary
 
     def _to_qasm(self, qasm_out):
         """
