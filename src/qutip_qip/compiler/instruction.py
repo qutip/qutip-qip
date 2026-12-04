@@ -1,4 +1,3 @@
-from copy import deepcopy
 import numpy as np
 
 
@@ -37,9 +36,11 @@ class PulseInstruction:
     """
 
     def __init__(self, circuit_instruction, tlist=None, pulse_info=(), duration=1):
-        self.gate = deepcopy(circuit_instruction.operation)
-        self._targets = list(circuit_instruction.targets)
-        self._controls = list(circuit_instruction.controls)
+        self.gate = circuit_instruction.op
+
+        num_controls = self.gate.num_ctrl_qreg if self.gate.is_controlled else 0
+        self._controls = list(circuit_instruction.qreg[:num_controls])
+        self._targets = list(circuit_instruction.qreg[num_controls:])
 
         self.used_qubits = set()
         if self.targets is not None:
