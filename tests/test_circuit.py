@@ -25,9 +25,6 @@ from qutip_qip.circuit import (
     QuantumCircuit,
     QubitCircuit,
     CircuitSimulator,
-    CircuitInstruction,
-    UnitaryInstruction,
-    MeasurementInstruction,
 )
 from qutip_qip.circuit.draw import TeXRenderer
 from qutip_qip.decompose import CNOT_ROTATION_DECOMPOSITION
@@ -249,11 +246,9 @@ class TestQubitCircuit:
         qc.add_gate(gates.RY(1.570796), targets=4)
         qc.add_gate(gates.RY(1.570796), targets=5)
         qc.add_gate(gates.CRX(np.pi / 2), controls=[1], targets=[2])
-        qc.build()
 
         qc1 = QubitCircuit(6, num_cbits=2)
         qc1.add_circuit(qc)
-        qc1.build()
 
         # Test if all gates and measurements are added
         assert len(qc1.instructions) == len(qc.instructions)
@@ -464,7 +459,6 @@ class TestQubitCircuit:
         qc.add(gates.CZ, qreg=(1, 0))
         qc.add(gates.S, 1)
         qc.add(gates.T, 2)
-        qc.build()
 
         assert qc.instructions[8].operation == gates.T
         assert qc.instructions[7].operation == gates.S
@@ -1069,82 +1063,6 @@ class TestAddGateError:
                 classical_controls=[0],
                 classical_control_value=-1,  # Can't be negative
             )
-
-
-class TestInstructionErrors:
-    def test_instruction_post_init_errors(self):
-        class MockInstruction(CircuitInstruction):
-            def to_qasm(self, qasm_out):
-                pass
-
-            def __str__(self):
-                return ""
-
-        with pytest.raises(TypeError):
-            MockInstruction(
-                "gate", qubits=[0], cbits=()
-            )  # Must pass a tuple for qubits
-
-        with pytest.raises(ValueError):
-            MockInstruction(
-                "gate", qubits=(0.5,), cbits=()
-            )  # All qubit indices must be an int
-
-        with pytest.raises(ValueError):
-            MockInstruction(
-                "gate", qubits=(-1,), cbits=()
-            )  # qubit indices must be non-negative
-
-        with pytest.raises(ValueError, match="Found repeated qubits"):
-            MockInstruction("gate", qubits=(0, 0), cbits=())
-
-        with pytest.raises(ValueError, match="Found repeated cbits"):
-            MockInstruction("gate", qubits=(0,), cbits=(0, 0))
-
-    def test_gate_instruction_errors(self):
-        with pytest.raises(TypeError):
-            UnitaryInstruction(operation="not a gate", qubits=(0,))
-
-        with pytest.raises(ValueError):
-            UnitaryInstruction(operation=gates.X, qubits=(0, 1))  # requires 1 qubits
-
-        with pytest.raises(ValueError):
-            UnitaryInstruction(operation=gates.X, qubits=(0,), cbits=(0,))
-            # cbits_ctrl_value can't be None if classical controls are provided
-
-        with pytest.raises(ValueError):
-            # Classical Control value can't be negative
-            UnitaryInstruction(
-                operation=gates.X, qubits=(0,), cbits=(0,), cbits_ctrl_value=-1
-            )
-
-        with pytest.raises(ValueError):
-            # Classical Control value can't be greater than 1 in this case
-            UnitaryInstruction(
-                operation=gates.X, qubits=(0,), cbits=(0,), cbits_ctrl_value=2
-            )
-
-    def test_gate_instruction_attr_forwarding(self):
-        """
-        Temporarily test that UnitaryInstruction forwards attributes of the underlying gate operation.
-        """
-        instr = UnitaryInstruction(operation=gates.RX(np.pi / 3), qubits=(0,))
-
-        with pytest.warns(DeprecationWarning):
-            assert instr.name == "RX"
-        with pytest.warns(DeprecationWarning):
-            assert instr.num_qubits == 1
-        with pytest.warns(DeprecationWarning):
-            assert np.isclose(instr.arg_value, np.pi / 3)
-
-    def test_measurement_instruction_errors(self):
-        with pytest.raises(TypeError):
-            # Operation must be of type Measurement
-            MeasurementInstruction(operation="M0", qubits=(0,), cbits=(0,))
-
-        with pytest.raises(ValueError):
-            # Measurement requires equal number of qubits and cbits
-            MeasurementInstruction(operation=Mz, qubits=(0, 1), cbits=(0,))
 
 
 def test_gates_class():

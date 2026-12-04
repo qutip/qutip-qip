@@ -10,9 +10,6 @@ import numpy as np
 from qutip import qeye, Qobj, basis, tensor
 
 from qutip_qip.circuit import CircuitSimulator
-from qutip_qip.circuit.instruction import (
-    CircuitInstruction,
-)
 from qutip_qip.decompose import (
     CNOT_ROTATION_DECOMPOSITION,
     CZ_DECOMPOSITION,
@@ -24,6 +21,7 @@ from qutip_qip.operations import (
     AngleUnitary,
     Bloq,
     BloqBuilder,
+    BloqInstruction,
     BloqRepository,
     Controlled,
     Measurement,
@@ -268,7 +266,6 @@ class QubitCircuit(QuantumCircuit):
         self.dims = dims if dims is not None else [2] * num_qubits
 
         self.reverse_states = reverse_states
-        self._built_count = -1
 
         if input_states:
             self.input_states = input_states
@@ -312,13 +309,10 @@ class QubitCircuit(QuantumCircuit):
         return self.num_qubits
 
     @property
-    def gates(self) -> list[CircuitInstruction]:
-        warnings.warn(
+    def gates(self) -> list[BloqInstruction]:
+        raise AttributeError(
             "QubitCircuit.gates has been replaced with QubitCircuit.instructions",
-            DeprecationWarning,
-            stacklevel=2,
         )
-        return self.instructions
 
     @gates.setter
     def gates(self, value: any) -> None:
@@ -804,9 +798,9 @@ class QubitCircuit(QuantumCircuit):
         U_list = []
 
         gates = [
-            (circ_instruction.operation, circ_instruction.qubits)
+            (circ_instruction.op, circ_instruction.qreg)
             for circ_instruction in self.instructions
-            if circ_instruction.is_gate_instruction()
+            if isinstance(circ_instruction.op, Unitary)
         ]
         if len(gates) < len(self.instructions) and not ignore_measurement:
             raise TypeError(
@@ -860,10 +854,9 @@ class QubitCircuit(QuantumCircuit):
         qasm_out.output(n=1)
 
         for circ_instruction in self.instructions:
-            if circ_instruction.is_gate_instruction() and not qasm_out.is_defined(
-                circ_instruction.operation.name
-            ):
-                qasm_out._qasm_defns(circ_instruction.operation)
+            op = circ_instruction.op
+            if isinstance(op, Unitary) and not qasm_out.is_defined(op.name):
+                qasm_out._qasm_defns(op)
 
         for circ_instruction in self.instructions:
             circ_instruction.to_qasm(qasm_out)

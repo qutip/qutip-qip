@@ -16,4 +16,3 @@ qutip\_qip.circuit
       QuantumCircuit
       CircuitResult
       CircuitSimulator
-      UnitaryInstruction
