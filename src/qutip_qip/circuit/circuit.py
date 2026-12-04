@@ -31,6 +31,7 @@ from qutip_qip.operations import (
     decompose,
     expand_operator,
     get_unitary_gate,
+    remap_bloq,
 )
 from qutip_qip.operations import gates as std
 from qutip_qip.typing import Int, IntSequence
@@ -650,29 +651,7 @@ class QubitCircuit(QuantumCircuit):
             qubit circuit in the reverse order.
         """
 
-        warnings.warn(
-            "QubitCircuit.reverse_circuit has been deprecated and will be future in future versions",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-
-        temp = QubitCircuit(
-            self.num_qubits,
-            reverse_states=self.reverse_states,
-            num_cbits=self.num_cbits,
-            input_states=self.input_states,
-            output_states=self.output_states,
-        )
-
-        for circ_op in reversed(self._op_instructions):
-            temp.add(
-                op=circ_op.op,
-                qreg=circ_op.qreg,
-                creg=circ_op.creg,
-                style=circ_op.style,
-            )
-
-        return temp
+        raise AttributeError("reverse_circuit method has been removed. ")
 
     def adjacent_gates(*args, **kwargs):
         raise AttributeError(
@@ -700,13 +679,14 @@ class QubitCircuit(QuantumCircuit):
         if self.num_qubits - start < qc.num_qubits:
             raise NotImplementedError("Targets exceed number of qubits.")
 
-        for circuit_op in qc.to_bloq().instructions:
-            self.add(
-                op=circuit_op.op,
-                qreg=[start + t for t in circuit_op.qreg],
-                creg=circuit_op.creg,
-                style=circuit_op.style,
-            )
+        remap_bloq(
+            qc.to_bloq(),
+            self,
+            qreg_map=tuple(range(start, start + qc.num_qubits)),
+            creg_map=tuple(range(qc.num_cbits)),
+            add_instruction=lambda ins: self.add(ins.op, ins.qreg, ins.creg, ins.style),
+            add_global_phase=self.add_global_phase,
+        )
 
     def resolve_gates(self, basis=["CX", "RX", "RY", "RZ"]):
         """
