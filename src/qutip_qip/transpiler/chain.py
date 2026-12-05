@@ -26,7 +26,7 @@ def to_chain_structure(qc: QubitCircuit, setup="linear"):
     # It could be moved to the new compiler section and carefully
     # split into smaller pieces.
     N = qc.num_qubits
-    qc_t = QubitCircuit(N, qc.num_creg)
+    qc_t = QubitCircuit(N, num_cbits=qc.num_creg)
     qc_t.add_global_phase(qc.global_phase)
     swap_gates = [
         std.SWAP,

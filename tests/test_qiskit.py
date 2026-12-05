@@ -35,21 +35,6 @@ class TestConverter:
     from qiskit to qutip.
     """
 
-    def _compare_args(self, req_gate, res_gate):
-        """Compare parameters of two gates"""
-        res_arg = []
-        if res_gate.op.is_parametric:
-            res_arg = res_gate.op.params
-
-        req_arg = []
-        if req_gate.op.is_parametric:
-            req_arg = req_gate.op.params
-
-        if len(req_arg) != len(res_arg):
-            return False
-
-        return np.allclose(req_arg, res_arg)
-
     def _compare_gate_instructions(
         self, req_gate, res_gate, result_circuit: QubitCircuit
     ):

@@ -21,7 +21,6 @@ from qutip_qip.operations import (
     AngleUnitary,
     Bloq,
     BloqBuilder,
-    BloqInstruction,
     BloqRepository,
     Controlled,
     Measurement,
@@ -640,17 +639,7 @@ class QubitCircuit(QuantumCircuit):
         """
         raise AttributeError("remove_gate_or_measurement method has been removed. ")
 
-    def reverse_circuit(self):
-        """
-        Reverse an entire circuit of unitary gates.
-
-        Returns
-        -------
-        qubit_circuit : :class:`.QubitCircuit`
-            Return :class:`.QubitCircuit` of resolved gates for the
-            qubit circuit in the reverse order.
-        """
-
+    def reverse_circuit(self) -> None:
         raise AttributeError("reverse_circuit method has been removed. ")
 
     def adjacent_gates(*args, **kwargs):

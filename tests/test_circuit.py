@@ -503,22 +503,6 @@ class TestQubitCircuit:
         fid = qutip.fidelity(result, basis(4, 0))
         assert pytest.approx(fid, 1.0e-6) == 1
 
-    def test_reverse(self):
-        """
-        Reverse a quantum circuit
-        """
-        qc = QubitCircuit(3, num_cbits=1)
-
-        qc.add_gate(gates.RX(3.141), targets=[0])
-        qc.add_gate(gates.CX, targets=[1], controls=[0])
-        qc.add_measurement(Mz, targets=[1], classical_store=0)
-        qc.add_gate(gates.H, targets=[2])
-        # Keep input output same
-
-        qc.add_state("0", targets=[0])
-        qc.add_state("+", targets=[1], state_type="output")
-        qc.add_state("-", targets=[1])
-
     def test_user_gate(self):
         """
         User defined gate for QubitCircuit

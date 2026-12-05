@@ -52,25 +52,15 @@ def test_qasm_errors(filename, error, error_message):
     assert error_message in str(exc_info.value)
 
 
-def check_gate_instruction_defn(
-    gate_instruction,
-    gate_name,
-    targets,
-    controls=(),
-    classical_controls=(),
-    classical_control_value=None,
+def check_op_instruction_defn(
+    op_instruction,
+    op,
+    qreg,
+    creg,
 ):
-    assert gate_instruction.op.name == gate_name
-    assert gate_instruction.targets == targets
-    assert gate_instruction.cbits == classical_controls
-    assert gate_instruction.cbits_ctrl_value == classical_control_value
-    assert gate_instruction.controls == controls
-
-
-def check_measurement_defn(meas_instruction, gate_name, qubits, cbits):
-    assert meas_instruction.op.name == gate_name
-    assert meas_instruction.qubits == qubits
-    assert meas_instruction.cbits == cbits
+    assert op_instruction.op == op
+    assert op_instruction.qreg == qreg
+    assert op_instruction.creg == creg
 
 
 @pytest.mark.filterwarnings(
