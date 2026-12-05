@@ -920,16 +920,21 @@ class TestQubitCircuit:
             qc.draw("svg", file_svg.split(".")[0], True)
             assert file_svg in os.listdir(".")
 
-    def test_circuit_chain_structure(self):
-        """
-        Test if the transpiler correctly inherit the properties of a circuit.
-        """
-        qc = QubitCircuit(3, reverse_states=True)
-        qc.add_gate(gates.CX, targets=[2], controls=[0])
-        qc2 = to_chain_structure(qc)
+    @pytest.mark.parametrize(
+        ["setup", "adjacent"], [("linear", {1}), ("circular", {1, 4})]
+    )
+    def test_circuit_chain_structure(self, setup, adjacent):
+        qc = QubitCircuit(5)
+        qc.add_gate(gates.CX, controls=[0], targets=[3])
+        bloq = to_chain_structure(qc.to_bloq(), setup)
 
-        assert qc2.reverse_states is True
-        assert qc2.input_states == [None] * 3
+        for instruction in bloq.instructions:
+            first, second = instruction.qreg
+            assert abs(first - second) in adjacent
+
+        U_1 = qc.compute_unitary()
+        U_2 = QubitCircuit.from_bloq(bloq).compute_unitary()
+        np.testing.assert_allclose(U_1.full(), U_2.full())
 
 
 class TestAddGateError:
