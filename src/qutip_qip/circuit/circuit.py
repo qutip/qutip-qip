@@ -310,7 +310,7 @@ class QubitCircuit(QuantumCircuit):
         return self.num_qubits
 
     @property
-    def gates(self) -> list[BloqInstruction]:
+    def gates(self) -> None:
         raise AttributeError(
             "QubitCircuit.gates has been replaced with QubitCircuit.instructions",
         )

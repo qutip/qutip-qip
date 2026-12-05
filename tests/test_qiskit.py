@@ -9,6 +9,9 @@ pytest.importorskip("qiskit_aer")
 import numpy as np
 import random
 from numpy.testing import assert_allclose
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+
 from qutip_qip.circuit import QubitCircuit
 from qutip_qip.device import (
     LinearSpinChain,
@@ -16,9 +19,6 @@ from qutip_qip.device import (
     DispersiveCavityQED,
 )
 from qutip_qip.operations.gates import X, CX, RX, H
-
-from qiskit import QuantumCircuit
-from qiskit_aer import AerSimulator
 from qutip_qip.qiskit import (
     QiskitCircuitSimulator,
     QiskitPulseSimulator,
@@ -38,12 +38,12 @@ class TestConverter:
     def _compare_args(self, req_gate, res_gate):
         """Compare parameters of two gates"""
         res_arg = []
-        if res_gate.operation.is_parametric:
-            res_arg = res_gate.operation.arg_value
+        if res_gate.op.is_parametric:
+            res_arg = res_gate.op.params
 
         req_arg = []
-        if req_gate.operation.is_parametric:
-            req_arg = req_gate.operation.arg_value
+        if req_gate.op.is_parametric:
+            req_arg = req_gate.op.params
 
         if len(req_arg) != len(res_arg):
             return False
@@ -54,36 +54,14 @@ class TestConverter:
         self, req_gate, res_gate, result_circuit: QubitCircuit
     ):
         """Check whether two gates are equivalent"""
-        check_condition = (req_gate.operation.name == res_gate.operation.name) and (
-            list(req_gate.qubits)
-            == get_qutip_index(list(res_gate.qubits), result_circuit.num_qubits)
+        return (
+            req_gate.op.name == res_gate.op.name
+            and list(req_gate.qreg)
+            == get_qutip_index(list(res_gate.qreg), result_circuit.num_qubits)
+            and list(req_gate.creg)
+            == get_qutip_index(list(res_gate.creg), result_circuit.num_cbits)
+            and np.allclose(req_gate.op.params, res_gate.op.params)
         )
-        if not check_condition:
-            return False
-
-        if req_gate.is_measurement_instruction():
-            check_condition = list(
-                req_gate.operation.classical_store
-            ) == get_qutip_index(
-                res_gate.operation.classical_store, result_circuit.num_cbits
-            )
-        else:
-            # TODO correct for float error in arg_value
-            res_controls = None
-            if res_gate.operation.is_controlled:
-                res_controls = get_qutip_index(
-                    list(res_gate.controls), result_circuit.num_qubits
-                )
-
-            req_controls = None
-            if req_gate.operation.is_controlled:
-                req_controls = list(req_gate.controls)
-
-            check_condition = (res_controls == req_controls) and self._compare_args(
-                req_gate, res_gate
-            )
-
-        return check_condition
 
     def _compare_circuit(
         self, result_circuit: QubitCircuit, required_circuit: QubitCircuit

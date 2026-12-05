@@ -32,6 +32,7 @@ from qutip_qip.decompose.decompose_single_qubit_gate import _ZYZ_rotation
 from qutip_qip.operations import (
     Controlled,
     Inverse,
+    Measurement,
     Unitary,
     gate_sequence_product,
     expand_operator,
@@ -264,7 +265,7 @@ class TestQubitCircuit:
 
         # Test if the positions are correct
         for i in range(len(qc2.instructions)):
-            if qc.instructions[i].is_gate_instruction():
+            if isinstance(qc.instructions[i].op, Unitary):
                 assert qc2.instructions[i].qreg[-1] == qc.instructions[i].qreg[-1] + 2
                 if qc.instructions[i].op.is_controlled:
                     assert qc2.instructions[i].qreg[0] == qc.instructions[i].qreg[0] + 2
@@ -319,8 +320,8 @@ class TestQubitCircuit:
         qc.add_measurement(Mz, targets=[1], classical_store=2)
 
         # checking correct addition of measurements
-        assert qc.instructions[0].qubits[0] == 0
-        assert qc.instructions[0].cbits[0] == 0
+        assert qc.instructions[0].qreg[0] == 0
+        assert qc.instructions[0].creg[0] == 0
         assert qc.instructions[3].op is Mz
 
         # checking if gates are added correctly with measurements
@@ -598,7 +599,7 @@ class TestQubitCircuit:
         with pytest.warns(DeprecationWarning):
             qc_ctrl.add_gate("CTRLRX", controls=[0], targets=[1], arg_value=theta_ctrl)
         assert qc_ctrl.instructions[0].op.name == "CTRLRX"
-        assert qc_ctrl.instructions[0].qubits == (0, 1)
+        assert qc_ctrl.instructions[0].qreg == (0, 1)
         assert _op_dist(qc_ctrl.compute_unitary(), ctrl_rx(theta_ctrl)) < 1e-12
 
     def test_N_level_system(self):
@@ -772,10 +773,10 @@ class TestQubitCircuit:
         inds_list = []
 
         for circ_instruction in qc.instructions:
-            if circ_instruction.is_measurement_instruction():
+            if isinstance(circ_instruction.op, Measurement):
                 continue
             else:
-                inds_list.append(circ_instruction.qubits)
+                inds_list.append(circ_instruction.qreg)
 
         U_1, _ = gate_sequence_product(U_list, inds_list=inds_list, expand=True)
         U_2 = gate_sequence_product(U_list_expanded, left_to_right=True, expand=False)
