@@ -1,14 +1,16 @@
 import math
 from collections import defaultdict
+from collections.abc import Generator
 from contextlib import contextmanager
-from dataclasses import dataclass
-from uuid import uuid4
+from dataclasses import dataclass, replace
 from typing import Self
 
-from qutip_qip.operations.conditional import Cbz, Cbnz, ClassicalControlCheck, Label
+from qutip_qip.operations.conditional import ClassicalControlCheck, Condition
 from qutip_qip.operations.op import Op, OpInstruction
 from qutip_qip.typing import Int
 from qutip_qip.utils import check_limit
+
+type BloqInstruction = OpInstruction | Branch
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,10 +29,29 @@ class Bloq:
     num_creg: Int = 0
     num_aux_creg: Int = 0
     global_phase: float = 0.0
-    instructions: tuple[OpInstruction, ...] = ()
+    instructions: tuple[BloqInstruction, ...] = ()
+
+    @property
+    def is_unitary(self: Self) -> bool:
+        """Whether every instruction applies a unitary op."""
+        return all(
+            isinstance(instruction, OpInstruction) and instruction.op.is_unitary
+            for instruction in self.instructions
+        )
 
     # Op and Bloq are kept separate and qreg_dim, qreg_count, creg_count etc. have been copied here.
     # The only linking between them happens via the BloqRepository.
+
+
+@dataclass(frozen=True, slots=True)
+class Branch:
+    """
+    Runs one Bloq when the condition holds, and if given another when it does not.
+    """
+
+    condition: Condition
+    then: Bloq
+    else_: Bloq | None = None
 
 
 class BloqBuilder:
@@ -71,7 +92,7 @@ class BloqBuilder:
         self._num_aux_creg: int = 0
         self._clean_aux_qreg: defaultdict[int, list[int]] = defaultdict(list)
         self._global_phase: float = 0.0
-        self._op_instructions: list[OpInstruction] = []
+        self._op_instructions: list[BloqInstruction] = []
 
     @property
     def qreg_dim(self: Self) -> tuple[int, ...]:
@@ -94,7 +115,7 @@ class BloqBuilder:
         return self._num_aux_creg
 
     @property
-    def instructions(self: Self) -> tuple[OpInstruction, ...]:
+    def instructions(self: Self) -> tuple[BloqInstruction, ...]:
         return tuple(self._op_instructions)
 
     @property
@@ -170,106 +191,49 @@ class BloqBuilder:
             OpInstruction(op=op, qreg=tuple(qreg), creg=tuple(creg), style=style)
         )
 
-    def _jump(self: Self, label: Label):
-        # Unconditional jump
-        self.add(Cbz(label), creg=0)
-        self.add(Cbnz(label), creg=0)
-
     @contextmanager
-    def if_test(
+    def if_(
         self: Self,
         creg: Int | tuple[Int, ...],
         value: Int,
-        check: ClassicalControlCheck = "EQ",
-    ):
+        check: ClassicalControlCheck = ClassicalControlCheck.EQ,
+    ) -> Generator[None, None, None]:
         if isinstance(creg, Int):
             creg = [creg]
 
-        num_bits = len(creg)
         check_limit("creg", creg, 0, self.num_creg + self.num_aux_creg - 1)
-        check_limit("value", [value], 0, 2**num_bits - 1)
-        label = Label(uuid4().hex)
+        check_limit("value", [value], 0, 2 ** len(creg) - 1)
+        condition = Condition(tuple(creg), ClassicalControlCheck(check), value)
 
-        if check == ClassicalControlCheck.GTE:
-            check = ClassicalControlCheck.GT
-            value -= 1
+        with self._branched_instructions():
+            yield
+            branch_bloq = self.to_bloq()
 
-        if check == ClassicalControlCheck.LTE:
-            check = ClassicalControlCheck.LT
-            value += 1
+        self._op_instructions.append(Branch(condition, branch_bloq))
 
-        if check == ClassicalControlCheck.EQ:
-            for index, cbit in enumerate(creg):
-                if (value >> (num_bits - 1 - index)) & 1 == 1:  # MSB first ordering
-                    # If does not match for cbit_value=1, then branch to label (don't execute the conditional if)
-                    self.add(Cbz(label=label), creg=cbit)
-                else:
-                    # If does not match for cbit_value=0, then branch to label
-                    self.add(Cbnz(label=label), creg=cbit)
+    @contextmanager
+    def else_(self: Self) -> Generator[None, None, None]:
+        branch = self._op_instructions[-1] if self._op_instructions else None
+        if not isinstance(branch, Branch) or branch.else_ is not None:
+            raise ValueError("else_ must come directly after an if_ block.")
 
-        elif check == ClassicalControlCheck.NEQ:
-            neq_label = Label(uuid4().hex)
-            for index, cbit in enumerate(creg):
-                target_bit_value = (value >> (num_bits - 1 - index)) & 1
+        with self._branched_instructions():
+            yield
+            branch_bloq = self.to_bloq()
 
-                if target_bit_value == 1:
-                    # If a mismatch match for cbit_value=1, then branch to neqlabel
-                    self.add(Cbz(label=neq_label), creg=cbit)
-                else:
-                    self.add(Cbnz(label=neq_label), creg=cbit)
+        self._op_instructions[-1] = replace(branch, else_=branch_bloq)
 
-            # Every bit matched, so NEQ is false i.e. skip the block.
-            self._jump(label)
-
-            # Successful entry point for the NEQ condition
-            self.add(neq_label)
-
-        elif check == ClassicalControlCheck.GT:
-            if value >= 0:
-                gt_label = Label(uuid4().hex)
-
-                for index, cbit in enumerate(creg):
-                    target_bit_value = (value >> (num_bits - 1 - index)) & 1
-
-                    # We break at first point of discontinuity (but to different labels)
-                    if target_bit_value == 1:
-                        self.add(Cbz(label=label), creg=cbit)
-                    else:
-                        self.add(Cbnz(label=gt_label), creg=cbit)
-
-                # If execution falls through the entire loop without jumping,
-                # it means every single bit matched exactly.
-                self._jump(label)
-
-                # Entry point for the GT conditional block
-                self.add(gt_label)
-
-        elif check == ClassicalControlCheck.LT:
-            if value < 2**num_bits:
-                lt_label = Label(uuid4().hex)
-                for index, cbit in enumerate(creg):
-                    target_bit_value = (value >> (num_bits - 1 - index)) & 1
-
-                    # We break at first point of discontinuity (but to different labels)
-                    if target_bit_value == 1:
-                        self.add(Cbz(label=lt_label), creg=cbit)
-                    else:
-                        self.add(Cbnz(label=label), creg=cbit)
-
-                # If execution falls through the entire loop without jumping,
-                # it means every single bit matched exactly.
-                self._jump(label)
-
-                # Entry point for the GT conditional block
-                self.add(lt_label)
-
-        else:
-            raise ValueError(f"Invalid check {check}")
-
+    @contextmanager
+    def _branched_instructions(self: Self) -> Generator[None, None, None]:
+        # We maintain a copy of our existing instructions, bloq phase and later restore it.
+        # This way we don't have to maintain a new copy of BloqBuilder and initialize the new copy.
+        # Also not to mention handling auxiliary qreg, creg
+        outer_instructions, outer_phase = self._op_instructions, self._global_phase
+        self._op_instructions, self._global_phase = [], 0.0
         try:
             yield
         finally:
-            self.add(label)
+            self._op_instructions, self._global_phase = outer_instructions, outer_phase
 
     def to_bloq(self: Self) -> Bloq:
         return Bloq(
@@ -280,3 +244,18 @@ class BloqBuilder:
             global_phase=self.global_phase,
             instructions=tuple(self._op_instructions),
         )
+
+    @classmethod
+    def from_bloq(cls, bloq: Bloq) -> "BloqBuilder":
+        """
+        Opposite of to_bloq, it adds all the instructions in the Bloq to a BloqBuilder and returns it.
+        """
+        builder = cls(
+            num_qreg=bloq.num_qreg, num_creg=bloq.num_creg, qreg_dim=bloq.qreg_dim
+        )
+        builder._aux_qreg_dim = list(bloq.aux_qreg_dim)
+        builder.release_aux_qreg(builder.aux_qreg)
+        builder._num_aux_creg = bloq.num_aux_creg
+        builder._global_phase = bloq.global_phase
+        builder._op_instructions = list(bloq.instructions)
+        return builder

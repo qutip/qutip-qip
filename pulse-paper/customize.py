@@ -95,8 +95,8 @@ class MyCompiler(GateCompiler):
 
         pulse_info = [
             # (control label, coeff)
-            ("sx" + str(circ_op.targets[0]), np.cos(phase) * coeff),
-            ("sy" + str(circ_op.targets[0]), np.sin(phase) * coeff),
+            ("sx" + str(circ_op.qreg[0]), np.cos(phase) * coeff),
+            ("sy" + str(circ_op.qreg[0]), np.sin(phase) * coeff),
         ]
         return [PulseInstruction(circ_op, tlist=tlist, pulse_info=pulse_info)]
 
@@ -110,9 +110,8 @@ class MyCompiler(GateCompiler):
             PulseInstruction (qutip_qip.compiler.instruction.PulseInstruction):
             A pulse instruction to implement a gate containing the control pulses.
         """
-        # gate.arg_value is the rotation angle
-        gate = circ_op.operation
-        theta = gate.arg_value[0]
+        gate = circ_op.op
+        theta = gate.params[0]
 
         tlist = np.abs(theta) / self.params["pulse_amplitude"]
         coeff = self.params["pulse_amplitude"] * np.sign(theta)
@@ -132,8 +131,7 @@ class MyCompiler(GateCompiler):
             PulseInstruction (qutip_qip.compiler.instruction.PulseInstruction):
             A pulse instruction to implement a gate containing the control pulses.
         """
-        # gate.arg_value is the pulse phase
-        phase = circ_op.operation.arg_value[0]
+        phase = circ_op.op.params[0]
         tlist = self.params["duration"]
         coeff = self.params["pulse_amplitude"]
         coeff /= 2 * np.pi

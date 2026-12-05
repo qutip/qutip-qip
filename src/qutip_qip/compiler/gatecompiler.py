@@ -116,9 +116,9 @@ class GateCompiler:
         Compiler for the IDLE gate
         """
         idle_time = None
-        gate = circuit_instruction.operation
+        gate = circuit_instruction.op
         if gate.is_parametric:
-            idle_time = gate.arg_value[0]
+            idle_time = gate.params[0]
         return [PulseInstruction(circuit_instruction, idle_time, [])]
 
     def compile(self, circuit, schedule_mode=None, args=None):
@@ -167,7 +167,7 @@ class GateCompiler:
 
         # compile gates
         for circuit_instruction in instructions:
-            op = circuit_instruction.operation
+            op = circuit_instruction.op
             gate = get_op_class(op)
 
             compiler_key = None

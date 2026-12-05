@@ -156,7 +156,7 @@ class OptPulseProcessor(Processor):
 
         if isinstance(qc, QubitCircuit):
             props = qc.propagators()[:-1]  # Last element is the global phase
-            gates = [ins.operation for ins in qc.instructions]
+            gates = [ins.op for ins in qc.instructions]
 
         elif isinstance(qc, Iterable):
             props = qc

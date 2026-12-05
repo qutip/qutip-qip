@@ -2,8 +2,9 @@ from copy import deepcopy
 from functools import cmp_to_key
 from random import shuffle
 
-from qutip_qip.circuit import UnitaryInstruction, QubitCircuit
+from qutip_qip.circuit import QubitCircuit
 from qutip_qip.compiler import PulseInstruction
+from qutip_qip.operations import OpInstruction
 
 
 class InstructionsGraph:
@@ -39,7 +40,7 @@ class InstructionsGraph:
         instructions = deepcopy(instructions)
         self.nodes = []
         for instruction in instructions:
-            if isinstance(instruction, UnitaryInstruction):
+            if isinstance(instruction, OpInstruction):
                 self.nodes.append(PulseInstruction(instruction))
             else:
                 self.nodes.append(instruction)
@@ -352,7 +353,7 @@ class Scheduler:
     ):
         """
         Schedule a :obj:`.QubitCircuit`,
-        a list of :obj:`.CircuitInstruction` or a list of :obj:`.Instruction`.
+        a list of :obj:`.OpInstruction` or a list of :obj:`.Instruction`.
         For pulse schedule, the execution time for each :obj:`.PulseInstruction`
         is given in its ``duration`` attributes.
 

@@ -10,21 +10,13 @@ import numpy as np
 from qutip import qeye, Qobj, basis, tensor
 
 from qutip_qip.circuit import CircuitSimulator
-from qutip_qip.circuit.instruction import (
-    CircuitInstruction,
-    ConditionalBranchInstruction,
-    UnitaryInstruction,
-    LabelInstruction,
-    MeasurementInstruction,
-)
 from qutip_qip.decompose import (
-    CNOT_ROTATION_BASIS,
-    CZ_BASIS,
-    ISWAP_BASIS,
-    SQRTSWAP_BASIS,
-    SQRTISWAP_BASIS,
+    CNOT_ROTATION_DECOMPOSITION,
+    CZ_DECOMPOSITION,
+    ISWAP_DECOMPOSITION,
+    SQRTSWAP_DECOMPOSITION,
+    SQRTISWAP_DECOMPOSITION,
 )
-from qutip_qip.operations.conditional import Conditional, Label
 from qutip_qip.operations import (
     AngleUnitary,
     Bloq,
@@ -38,6 +30,7 @@ from qutip_qip.operations import (
     decompose,
     expand_operator,
     get_unitary_gate,
+    remap_bloq,
 )
 from qutip_qip.operations import gates as std
 from qutip_qip.typing import Int, IntSequence
@@ -55,12 +48,12 @@ except ImportError:
         return data
 
 
-_BASIS_REPOSITORY = {
-    "CSIGN": CZ_BASIS,
-    "CZ": CZ_BASIS,
-    "ISWAP": ISWAP_BASIS,
-    "SQRTSWAP": SQRTSWAP_BASIS,
-    "SQRTISWAP": SQRTISWAP_BASIS,
+_DECOMPOSITION_REPOSITORY = {
+    "CSIGN": CZ_DECOMPOSITION,
+    "CZ": CZ_DECOMPOSITION,
+    "ISWAP": ISWAP_DECOMPOSITION,
+    "SQRTSWAP": SQRTSWAP_DECOMPOSITION,
+    "SQRTISWAP": SQRTISWAP_DECOMPOSITION,
 }
 
 
@@ -149,80 +142,6 @@ class QuantumCircuit(BloqBuilder):
             raise TypeError("State is not a ket or a density matrix.")
         sim = CircuitSimulator(self, mode)
         return sim.run_statistics(state, cbits)
-
-    def propagators(self, expand=True, ignore_measurement=False):
-        """
-        Propagator matrix calculator returning the individual
-        steps as unitary matrices operating from left to right.
-
-        Parameters
-        ----------
-        expand : bool, optional
-            Whether to expand the unitary matrices for the individual
-            steps to the full Hilbert space for num_qubits.
-            Defaults to ``True``.
-            If ``False``, the unitary matrices will not be expanded and the
-            list of unitaries will need to be combined with the list of
-            gates in order to determine which qubits the unitaries should
-            act on.
-        ignore_measurement: bool, optional
-            Whether :class:`.Measurement` operators should be ignored.
-            If set False, it will raise an error
-            when the circuit has measurement.
-
-        Returns
-        -------
-        U_list : list
-            Return list of unitary matrices for the qubit circuit.
-            The global phase of circuit is the last element of ``U_list``.
-
-        Notes
-        -----
-        If ``expand=False``, the global phase gate only returns a number.
-        Also, classical controls are be ignored.
-        """
-        U_list = []
-
-        gates = [
-            (circ_instruction.operation, circ_instruction.qubits)
-            for circ_instruction in self.instructions
-            if circ_instruction.is_gate_instruction()
-        ]
-        if len(gates) < len(self.instructions) and not ignore_measurement:
-            raise TypeError(
-                "Cannot compute the propagator of a measurement operator."
-                "Please set ignore_measurement=True."
-            )
-
-        # For Gate Instructions
-        for gate, qubits in gates:
-            qobj = gate.get_qobj()
-            if expand:
-                qobj = expand_operator(qobj, dims=self.dims, targets=qubits)
-            U_list.append(qobj)
-
-        # For Circuit's Global Phase
-        qobj = Qobj([self.global_phase])
-        if expand:
-            qobj = std.GLOBALPHASE(self.global_phase).get_expanded_qobj(
-                num_qubits=self.num_qubits
-            )
-
-        U_list.append(qobj)
-        return U_list
-
-    def compute_unitary(self):
-        """Evaluates the matrix of all the gates in a quantum circuit.
-
-        Returns
-        -------
-        circuit_unitary : :class:`qutip.Qobj`
-            Product of all gate arrays in the quantum circuit.
-        """
-        sim = CircuitSimulator(self)
-        result = sim.run(qeye(self.dims))
-        circuit_unitary = result.get_final_states()[0]
-        return circuit_unitary
 
     def draw(
         self,
@@ -347,8 +266,6 @@ class QubitCircuit(QuantumCircuit):
         self.dims = dims if dims is not None else [2] * num_qubits
 
         self.reverse_states = reverse_states
-        self._instructions: list[CircuitInstruction] = []
-        self._built_count = -1
 
         if input_states:
             self.input_states = input_states
@@ -392,13 +309,10 @@ class QubitCircuit(QuantumCircuit):
         return self.num_qubits
 
     @property
-    def gates(self) -> list[CircuitInstruction]:
-        warnings.warn(
+    def gates(self) -> None:
+        raise AttributeError(
             "QubitCircuit.gates has been replaced with QubitCircuit.instructions",
-            DeprecationWarning,
-            stacklevel=2,
         )
-        return self.instructions
 
     @gates.setter
     def gates(self, value: any) -> None:
@@ -467,12 +381,6 @@ class QubitCircuit(QuantumCircuit):
             gate_classes[gate_name] = _OldUserParametricGate
 
         self._user_gates = gate_classes
-
-    @property
-    def instructions(self) -> list[CircuitInstruction]:
-        if self._built_count != len(self._op_instructions):
-            self.build()
-        return self._instructions
 
     def add_state(
         self,
@@ -708,7 +616,7 @@ class QubitCircuit(QuantumCircuit):
         qubits.extend(targets)
 
         if len(classical_controls) > 0:
-            with self.if_test(classical_controls, classical_control_value):
+            with self.if_(classical_controls, classical_control_value):
                 self.add(op=gate, qreg=tuple(qubits), style=style)
         else:
             self.add(op=gate, qreg=tuple(qubits), style=style)
@@ -731,40 +639,8 @@ class QubitCircuit(QuantumCircuit):
         """
         raise AttributeError("remove_gate_or_measurement method has been removed. ")
 
-    def reverse_circuit(self):
-        """
-        Reverse an entire circuit of unitary gates.
-
-        Returns
-        -------
-        qubit_circuit : :class:`.QubitCircuit`
-            Return :class:`.QubitCircuit` of resolved gates for the
-            qubit circuit in the reverse order.
-        """
-
-        warnings.warn(
-            "QubitCircuit.reverse_circuit has been deprecated and will be future in future versions",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-
-        temp = QubitCircuit(
-            self.num_qubits,
-            reverse_states=self.reverse_states,
-            num_cbits=self.num_cbits,
-            input_states=self.input_states,
-            output_states=self.output_states,
-        )
-
-        for circ_op in reversed(self._op_instructions):
-            temp.add(
-                op=circ_op.op,
-                qreg=circ_op.qreg,
-                creg=circ_op.creg,
-                style=circ_op.style,
-            )
-
-        return temp
+    def reverse_circuit(self) -> None:
+        raise AttributeError("reverse_circuit method has been removed. ")
 
     def adjacent_gates(*args, **kwargs):
         raise AttributeError(
@@ -792,13 +668,14 @@ class QubitCircuit(QuantumCircuit):
         if self.num_qubits - start < qc.num_qubits:
             raise NotImplementedError("Targets exceed number of qubits.")
 
-        for circuit_op in qc.to_bloq().instructions:
-            self.add(
-                op=circuit_op.op,
-                qreg=[start + t for t in circuit_op.qreg],
-                creg=circuit_op.creg,
-                style=circuit_op.style,
-            )
+        remap_bloq(
+            qc.to_bloq(),
+            self,
+            qreg_map=tuple(range(start, start + qc.num_qubits)),
+            creg_map=tuple(range(qc.num_cbits)),
+            add_instruction=lambda ins: self.add(ins.op, ins.qreg, ins.creg, ins.style),
+            add_global_phase=self.add_global_phase,
+        )
 
     def resolve_gates(self, basis=["CX", "RX", "RY", "RZ"]):
         """
@@ -831,14 +708,17 @@ class QubitCircuit(QuantumCircuit):
             names += ["RX", "RY", "RZ"]
 
         repository = next(
-            (repo for name, repo in _BASIS_REPOSITORY.items() if name in names),
+            (repo for name, repo in _DECOMPOSITION_REPOSITORY.items() if name in names),
             None,
         )
         if repository is None:
-            repository = CNOT_ROTATION_BASIS
+            repository = CNOT_ROTATION_DECOMPOSITION
             names.append("CX")
 
-        primitives = frozenset(std.GATE_CLASS_MAP[name] for name in names) | {std.IDLE}
+        primitives = frozenset(std.GATE_CLASS_MAP[name] for name in names) | {
+            std.IDLE,
+            Mz,
+        }
         bloq = self.decompose(repository, primitives)
 
         qc = QubitCircuit(
@@ -853,48 +733,79 @@ class QubitCircuit(QuantumCircuit):
             )
         return qc
 
-    def build(self: Self):
+    def propagators(self, expand=True, ignore_measurement=False):
         """
-        Converts _ops list to a frozen _instructions tuple.
+        Propagator matrix calculator returning the individual
+        steps as unitary matrices operating from left to right.
+
+        Parameters
+        ----------
+        expand : bool, optional
+            Whether to expand the unitary matrices for the individual
+            steps to the full Hilbert space for num_qubits.
+            Defaults to ``True``.
+            If ``False``, the unitary matrices will not be expanded and the
+            list of unitaries will need to be combined with the list of
+            gates in order to determine which qubits the unitaries should
+            act on.
+        ignore_measurement: bool, optional
+            Whether :class:`.Measurement` operators should be ignored.
+            If set False, it will raise an error
+            when the circuit has measurement.
+
+        Returns
+        -------
+        U_list : list
+            Return list of unitary matrices for the qubit circuit.
+            The global phase of circuit is the last element of ``U_list``.
+
+        Notes
+        -----
+        If ``expand=False``, the global phase gate only returns a number.
+        Also, classical controls are be ignored.
         """
-        self._instructions = []
-        bloq = self.to_bloq()
+        U_list = []
 
-        for op_instruction in bloq.instructions:
-            op = op_instruction.op
+        gates = [
+            (circ_instruction.op, circ_instruction.qreg)
+            for circ_instruction in self.instructions
+            if isinstance(circ_instruction.op, Unitary)
+        ]
+        if len(gates) < len(self.instructions) and not ignore_measurement:
+            raise TypeError(
+                "Cannot compute the propagator of a measurement operator."
+                "Please set ignore_measurement=True."
+            )
 
-            if isinstance(op, Measurement):
-                self._instructions.append(
-                    MeasurementInstruction(
-                        operation=op,
-                        qubits=op_instruction.qreg,
-                        cbits=op_instruction.creg,
-                    )
-                )
+        # For Gate Instructions
+        for gate, qubits in gates:
+            qobj = gate.get_qobj()
+            if expand:
+                qobj = expand_operator(qobj, dims=self.dims, targets=qubits)
+            U_list.append(qobj)
 
-            elif isinstance(op, Conditional):
-                self._instructions.append(
-                    ConditionalBranchInstruction(
-                        operation=op, cbits=op_instruction.creg
-                    )
-                )
+        # For Circuit's Global Phase
+        qobj = Qobj([self.global_phase])
+        if expand:
+            qobj = std.GLOBALPHASE(self.global_phase).get_expanded_qobj(
+                num_qubits=self.num_qubits
+            )
 
-            elif isinstance(op, Label):
-                self._instructions.append(LabelInstruction(operation=op))
+        U_list.append(qobj)
+        return U_list
 
-            elif isinstance(op, Unitary):
-                self._instructions.append(
-                    UnitaryInstruction(
-                        operation=op,
-                        qubits=op_instruction.qreg,
-                        cbits=op_instruction.creg,
-                    )
-                )
+    def compute_unitary(self):
+        """Evaluates the matrix of all the gates in a quantum circuit.
 
-            # TODO handle non-gate/non-measurement op
-
-        self._instructions = tuple(self._instructions)
-        self._built_count = len(self._op_instructions)
+        Returns
+        -------
+        circuit_unitary : :class:`qutip.Qobj`
+            Product of all gate arrays in the quantum circuit.
+        """
+        sim = CircuitSimulator(self)
+        result = sim.run(qeye(self.dims))
+        circuit_unitary = result.get_final_states()[0]
+        return circuit_unitary
 
     def _to_qasm(self, qasm_out):
         """
@@ -912,10 +823,16 @@ class QubitCircuit(QuantumCircuit):
         qasm_out.output(n=1)
 
         for circ_instruction in self.instructions:
-            if circ_instruction.is_gate_instruction() and not qasm_out.is_defined(
-                circ_instruction.operation.name
-            ):
-                qasm_out._qasm_defns(circ_instruction.operation)
+            op = circ_instruction.op
+            if isinstance(op, Unitary) and not qasm_out.is_defined(op.name):
+                qasm_out._qasm_defns(op)
 
         for circ_instruction in self.instructions:
-            circ_instruction.to_qasm(qasm_out)
+            qasm_out.to_qasm(circ_instruction)
+
+    @classmethod
+    def from_bloq(cls, bloq: Bloq) -> Self:
+        qc = cls(bloq.num_qreg, dims=list(bloq.qreg_dim), num_cbits=bloq.num_creg)
+        qc._global_phase = bloq.global_phase
+        qc._op_instructions = list(bloq.instructions)
+        return qc

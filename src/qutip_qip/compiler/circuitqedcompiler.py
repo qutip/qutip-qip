@@ -1,7 +1,7 @@
 import numpy as np
 
-from qutip_qip.circuit import UnitaryInstruction
 from qutip_qip.compiler import GateCompiler, PulseInstruction
+from qutip_qip.operations import OpInstruction
 from qutip_qip.operations.gates import CX, RX, RY, RZX
 
 
@@ -123,12 +123,12 @@ class SCQubitsCompiler(GateCompiler):
         A list of :obj:`.PulseInstruction`, including the compiled pulse
         information for this gate.
         """
-        target = circuit_instruction.targets[0]
+        target = circuit_instruction.qreg[0]
         coeff, tlist = self.generate_pulse_shape(
             args["shape"],
             args["num_samples"],
             maximum=self.params[param_label][target],
-            area=circuit_instruction.operation.arg_value[0] / 2.0 / np.pi,
+            area=circuit_instruction.op.params[0] / 2.0 / np.pi,
         )
         f = 2 * np.pi * self.params["wq"][target]  # FIXME unused variable
         if args["DRAG"]:
@@ -227,8 +227,8 @@ class SCQubitsCompiler(GateCompiler):
         information for this gate.
         """
         result = []
-        q1, q2 = circuit_instruction.targets
-        arg_value = circuit_instruction.operation.arg_value
+        q1, q2 = circuit_instruction.qreg
+        arg_value = circuit_instruction.op.params
 
         if q1 < q2:
             zx_coeff = self.params["zx_coeff"][2 * q1]
@@ -269,32 +269,31 @@ class SCQubitsCompiler(GateCompiler):
         """
         PI = np.pi
         result = []
-        q1 = circuit_instruction.controls[0]
-        q2 = circuit_instruction.targets[0]
+        q1, q2 = circuit_instruction.qreg
 
         # += extends a list in Python
         result += self.gate_compiler[RX](
-            UnitaryInstruction(operation=RX(-PI / 2), qubits=(q2,)),
+            OpInstruction(RX(-PI / 2), qreg=(q2,)),
             args,
         )
 
         result += self.gate_compiler[RZX](
-            UnitaryInstruction(operation=RZX(PI / 2), qubits=(q1, q2)),
+            OpInstruction(RZX(PI / 2), qreg=(q1, q2)),
             args,
         )
 
         result += self.gate_compiler[RX](
-            UnitaryInstruction(operation=RX(-PI / 2), qubits=(q1,)),
+            OpInstruction(RX(-PI / 2), qreg=(q1,)),
             args,
         )
 
         result += self.gate_compiler[RY](
-            UnitaryInstruction(operation=RY(-PI / 2), qubits=(q1,)),
+            OpInstruction(RY(-PI / 2), qreg=(q1,)),
             args,
         )
 
         result += self.gate_compiler[RX](
-            UnitaryInstruction(operation=RX(PI / 2), qubits=(q1,)),
+            OpInstruction(RX(PI / 2), qreg=(q1,)),
             args,
         )
 

@@ -12,9 +12,10 @@ from .unitary import AngleUnitary, Modifier, Unitary, get_unitary_gate
 from .inverse import Inverse
 from .controlled import Controlled
 from .measurement import Measurement, Mz
-from .bloq import Bloq, BloqBuilder
+from .conditional import Condition, ClassicalControlCheck
+from .bloq import Bloq, BloqBuilder, BloqInstruction, Branch
 from .bloq_repository import BloqRepository, DEFAULT_REPOSITORY, register_op
-from .helper import Power
+from .helper import Power, remap_bloq
 from .decompose import decompose
 from .old_gates import (
     rx,
@@ -64,11 +65,16 @@ __all__ = [
     "Power",
     "Bloq",
     "BloqBuilder",
+    "BloqInstruction",
     "BloqRepository",
     "DEFAULT_REPOSITORY",
     "decompose",
     "register_op",
     "get_op_class",
+    "Branch",
+    "Condition",
+    "ClassicalControlCheck",
+    "remap_bloq",
     "Mz",
     "rx",
     "ry",
