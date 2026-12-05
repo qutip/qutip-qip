@@ -175,11 +175,10 @@ class ModelProcessor(Processor):
             The transpiled quantum circuit.
         """
         try:
-            qc = self.topology_map(qc)
+            qc = QubitCircuit.from_bloq(self.topology_map(qc))
         except NotImplementedError:
             pass
         if self.native_gates is not None:
-            qc = QubitCircuit.from_bloq(qc)
             qc = qc.resolve_gates(basis=self.native_gates)
         return qc
 

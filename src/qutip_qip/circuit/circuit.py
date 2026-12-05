@@ -829,3 +829,10 @@ class QubitCircuit(QuantumCircuit):
 
         for circ_instruction in self.instructions:
             qasm_out.to_qasm(circ_instruction)
+
+    @classmethod
+    def from_bloq(cls, bloq: Bloq) -> Self:
+        qc = cls(bloq.num_qreg, dims=list(bloq.qreg_dim), num_cbits=bloq.num_creg)
+        qc._global_phase = bloq.global_phase
+        qc._op_instructions = list(bloq.instructions)
+        return qc
