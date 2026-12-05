@@ -179,6 +179,7 @@ class ModelProcessor(Processor):
         except NotImplementedError:
             pass
         if self.native_gates is not None:
+            qc = QubitCircuit.from_bloq(qc)
             qc = qc.resolve_gates(basis=self.native_gates)
         return qc
 

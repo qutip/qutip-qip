@@ -176,7 +176,7 @@ class LinearSpinChain(SpinChain):
         )
 
     def topology_map(self, qc):
-        return to_chain_structure(qc, "linear")
+        return to_chain_structure(qc.to_bloq(), "linear")
 
 
 class CircularSpinChain(SpinChain):
@@ -265,7 +265,7 @@ class CircularSpinChain(SpinChain):
         )
 
     def topology_map(self, qc):
-        return to_chain_structure(qc, "circular")
+        return to_chain_structure(qc.to_bloq(), "circular")
 
 
 class SpinChainModel(Model):
