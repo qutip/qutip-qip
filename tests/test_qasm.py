@@ -60,7 +60,7 @@ def check_gate_instruction_defn(
     classical_controls=(),
     classical_control_value=None,
 ):
-    assert gate_instruction.operation.name == gate_name
+    assert gate_instruction.op.name == gate_name
     assert gate_instruction.targets == targets
     assert gate_instruction.cbits == classical_controls
     assert gate_instruction.cbits_ctrl_value == classical_control_value
@@ -68,7 +68,7 @@ def check_gate_instruction_defn(
 
 
 def check_measurement_defn(meas_instruction, gate_name, qubits, cbits):
-    assert meas_instruction.operation.name == gate_name
+    assert meas_instruction.op.name == gate_name
     assert meas_instruction.qubits == qubits
     assert meas_instruction.cbits == cbits
 

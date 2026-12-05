@@ -839,4 +839,4 @@ class QubitCircuit(QuantumCircuit):
                 qasm_out._qasm_defns(op)
 
         for circ_instruction in self.instructions:
-            circ_instruction.to_qasm(qasm_out)
+            qasm_out.to_qasm(circ_instruction)

@@ -2,9 +2,9 @@ from collections.abc import Iterable
 from copy import deepcopy
 from typing import Self
 
-import qutip_qip.operations.gates as gates
 from qutip_qip.circuit import QubitCircuit
-from qutip_qip.operations import Unitary
+from qutip_qip.operations import Measurement, Mz, OpInstruction, Unitary
+import qutip_qip.operations.gates as gates
 
 _GATE_NAME_TO_QASM_NAME = {
     "QASMU": "U",
@@ -232,3 +232,27 @@ class QasmOutput:
         qc._to_qasm(self)
 
         return self.lines
+
+    def to_qasm(self, instruction: OpInstruction) -> None:
+        """
+        Add the QASM statement for one instruction of the circuit.
+        """
+
+        op = instruction.op
+
+        if isinstance(op, Measurement):
+            if op is not Mz:
+                raise NotImplementedError(
+                    f"Exporting non-Z basis measurement ({op}) to QASM is not supported."
+                )
+            for qubit, cbit in zip(instruction.qreg, instruction.creg):
+                self.output(f"measure q[{qubit}] -> c[{cbit}];")
+            return
+
+        self.output(
+            self._qasm_str(
+                q_name=self.qasm_name(op.name),
+                q_targets=list(instruction.qreg),
+                q_args=op.params,
+            )
+        )
