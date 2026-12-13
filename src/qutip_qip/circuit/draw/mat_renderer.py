@@ -15,7 +15,7 @@ from matplotlib.patches import (
 
 from qutip_qip.circuit import QubitCircuit
 from qutip_qip.circuit.draw import BaseRenderer, StyleConfig
-from qutip_qip.circuit.draw._control_flow import infer_classical_controls
+from qutip_qip.circuit.draw._control_flow import instructions_with_classical_controls
 from qutip_qip.operations import Measurement, Unitary
 from qutip_qip.operations import gates as std
 
@@ -47,10 +47,10 @@ class MatRenderer(BaseRenderer):
         self.style = StyleConfig(**style)
 
         super().__init__(self.style)
-        self._qc = qc
+        self._bloq = qc.to_bloq()
         self._ax = ax
-        self._qwires = qc.num_qreg
-        self._cwires = qc.num_creg
+        self._qwires = self._bloq.num_qreg
+        self._cwires = self._bloq.num_creg
 
         # default values
         self._cwire_sep = 0.02
@@ -350,6 +350,8 @@ class MatRenderer(BaseRenderer):
         xskip: float,
         color: str,
         is_arrow: bool = True,
+        is_open: bool = False,
+        comparison: str = "",
     ) -> None:
         """
         Draw the bridge between the classical and quantum wires for the measurement gate.
@@ -422,10 +424,24 @@ class MatRenderer(BaseRenderer):
                     c_pos * self.style.wire_sep,
                 ),
                 self._control_node_r,
-                color=color,
+                facecolor=self.style.bgcolor if is_open else color,
+                edgecolor=color,
                 zorder=self._zorder["node"],
             )
             self._ax.add_artist(target_node)
+
+        # The symbol goes beside the mark, clear of the wire and the bridge.
+        if comparison:
+            self._ax.text(
+                xskip + 2 * self._control_node_r,
+                c_pos * self.style.wire_sep - 2 * self._control_node_r,
+                comparison,
+                color=self.style.wire_color,
+                fontsize=self.style.fontsize,
+                ha="left",
+                va="top",
+                zorder=self._zorder["node"],
+            )
 
     def _draw_swap_mark(self, pos: int, xskip: int, color: str) -> None:
         """
@@ -524,6 +540,8 @@ class MatRenderer(BaseRenderer):
         controls: list[int],
         cbits: list[int],
         layer: int,
+        open_cbits: tuple[int, ...],
+        comparisons: dict[int, str],
     ) -> None:
         """
         Draw the multi-qubit gate.
@@ -539,6 +557,7 @@ class MatRenderer(BaseRenderer):
 
         wire_list = list(range(self.merged_wires[0], self.merged_wires[-1] + 1))
         com_xskip = self._get_xskip(wire_list, layer)
+        bridge_xskip = com_xskip + self.style.gate_margin + self.style.gate_pad
 
         if gate == std.CX:
             self._draw_control_node(controls[0], com_xskip, self.color)
@@ -652,19 +671,22 @@ class MatRenderer(BaseRenderer):
                     self.color,
                 )
 
-            # add cbridge if classical controls qubits are present
-            for c in cbits:
-                self._draw_cbridge(
-                    c,
-                    targets[0],
-                    xskip + self.style.gate_margin + gate_width / 2,
-                    self.color,
-                    is_arrow=False,
-                )
+            bridge_xskip = xskip + self.style.gate_margin + gate_width / 2
 
             self._ax.add_artist(gate_text)
             self._ax.add_patch(gate_patch)
             self._manage_layers(gate_width, wire_list, layer, xskip)
+
+        for c in cbits:
+            self._draw_cbridge(
+                c,
+                min([*targets, *controls]),
+                bridge_xskip,
+                self.color,
+                is_arrow=False,
+                is_open=c in open_cbits,
+                comparison=comparisons.get(c, ""),
+            )
 
     def _draw_measure(self, c_pos: int, q_pos: int, layer: int) -> None:
         """
@@ -747,9 +769,9 @@ class MatRenderer(BaseRenderer):
         """
 
         self._add_wire_labels()
-        classical_controls = infer_classical_controls(self._qc.to_bloq().instructions)
+        instructions = instructions_with_classical_controls(self._bloq)
 
-        for index, instruction in enumerate(self._qc.to_bloq().instructions):
+        for instruction, filled_controls, open_controls, comparisons in instructions:
             op = instruction.op
             qubits = instruction.qreg
             cbits = instruction.creg
@@ -769,7 +791,7 @@ class MatRenderer(BaseRenderer):
                 )
 
             elif isinstance(op, Unitary):
-                cbits = tuple(sorted(set(cbits).union(classical_controls[index])))
+                cbits = tuple(sorted({*cbits, *filled_controls, *open_controls}))
                 gate = op
                 controls = []
                 targets = qubits
@@ -807,7 +829,15 @@ class MatRenderer(BaseRenderer):
                     len(self._layer_list[i])
                     for i in range(self.merged_wires[0], self.merged_wires[-1] + 1)
                 ]
-                self._draw_multiq_gate(gate, targets, controls, cbits, max(find_layer))
+                self._draw_multiq_gate(
+                    gate,
+                    targets,
+                    controls,
+                    cbits,
+                    max(find_layer),
+                    open_controls,
+                    comparisons,
+                )
 
         self._add_wire()
         self._fig_config()

@@ -45,106 +45,106 @@ from qutip_qip.operations.gates import (
 
 PI = np.pi
 
-CNOT_ROTATION_BASIS = DEFAULT_REPOSITORY.scope()
+CNOT_ROTATION_DECOMPOSITION = DEFAULT_REPOSITORY.scope()
 
 
 # Single qubit
-@register_op(X, repository=CNOT_ROTATION_BASIS)
+@register_op(X, repository=CNOT_ROTATION_DECOMPOSITION)
 def _X(op, bloq):
     bloq.add_global_phase(PI / 2)
     bloq.add(RX(PI), 0)
 
 
-@register_op(Y, repository=CNOT_ROTATION_BASIS)
+@register_op(Y, repository=CNOT_ROTATION_DECOMPOSITION)
 def _Y(op, bloq):
     bloq.add_global_phase(PI / 2)
     bloq.add(RY(PI), 0)
 
 
-@register_op(Z, repository=CNOT_ROTATION_BASIS)
+@register_op(Z, repository=CNOT_ROTATION_DECOMPOSITION)
 def _Z(op, bloq):
     bloq.add_global_phase(PI / 2)
     bloq.add(RZ(PI), 0)
 
 
-@register_op(H, repository=CNOT_ROTATION_BASIS)
+@register_op(H, repository=CNOT_ROTATION_DECOMPOSITION)
 def _H(op, bloq):
     bloq.add_global_phase(PI / 2)
     bloq.add(RY(PI / 2), 0)
     bloq.add(RX(PI), 0)
 
 
-@register_op(S, repository=CNOT_ROTATION_BASIS)
+@register_op(S, repository=CNOT_ROTATION_DECOMPOSITION)
 def _S(op, bloq):
     bloq.add_global_phase(PI / 4)
     bloq.add(RZ(PI / 2), 0)
 
 
-@register_op(Sdag, repository=CNOT_ROTATION_BASIS)
+@register_op(Sdag, repository=CNOT_ROTATION_DECOMPOSITION)
 def _Sdag(op, bloq):
     bloq.add_global_phase(-PI / 4)
     bloq.add(RZ(-PI / 2), 0)
 
 
-@register_op(T, repository=CNOT_ROTATION_BASIS)
+@register_op(T, repository=CNOT_ROTATION_DECOMPOSITION)
 def _T(op, bloq):
     bloq.add_global_phase(PI / 8)
     bloq.add(RZ(PI / 4), 0)
 
 
-@register_op(Tdag, repository=CNOT_ROTATION_BASIS)
+@register_op(Tdag, repository=CNOT_ROTATION_DECOMPOSITION)
 def _Tdag(op, bloq):
     bloq.add_global_phase(-PI / 8)
     bloq.add(RZ(-PI / 4), 0)
 
 
-@register_op(SQRTX, repository=CNOT_ROTATION_BASIS)
+@register_op(SQRTX, repository=CNOT_ROTATION_DECOMPOSITION)
 def _SQRTNOT(op, bloq):
     bloq.add_global_phase(PI / 4)
     bloq.add(RX(PI / 2), 0)
 
 
-@register_op(SQRTXdag, repository=CNOT_ROTATION_BASIS)
+@register_op(SQRTXdag, repository=CNOT_ROTATION_DECOMPOSITION)
 def _SQRTXdag(op, bloq):
     bloq.add_global_phase(-PI / 4)
     bloq.add(RX(-PI / 2), 0)
 
 
-@register_op(R, repository=CNOT_ROTATION_BASIS)
+@register_op(R, repository=CNOT_ROTATION_DECOMPOSITION)
 def _R(op, bloq):
     bloq.add(RZ(-op.phi), 0)
     bloq.add(RX(op.theta), 0)
     bloq.add(RZ(op.phi), 0)
 
 
-@register_op(QASMU, repository=CNOT_ROTATION_BASIS)
+@register_op(QASMU, repository=CNOT_ROTATION_DECOMPOSITION)
 def _QASMU(op, bloq):
     bloq.add(RZ(op.gamma), 0)
     bloq.add(RY(op.theta), 0)
     bloq.add(RZ(op.phi), 0)
 
 
-@register_op(PHASE, repository=CNOT_ROTATION_BASIS)
+@register_op(PHASE, repository=CNOT_ROTATION_DECOMPOSITION)
 def _PHASE(op, bloq):
     bloq.add_global_phase(op.theta / 2)
     bloq.add(RZ(op.theta), 0)
 
 
-@register_op(RX, repository=CNOT_ROTATION_BASIS)
+@register_op(RX, repository=CNOT_ROTATION_DECOMPOSITION)
 def _RX(op, bloq):
     bloq.add(RY(-PI / 2), 0)
     bloq.add(RZ(op.theta), 0)
     bloq.add(RY(PI / 2), 0)
 
 
-@register_op(RY, repository=CNOT_ROTATION_BASIS)
+@register_op(RY, repository=CNOT_ROTATION_DECOMPOSITION)
 def _RY(op, bloq):
     bloq.add(RZ(-PI / 2), 0)
     bloq.add(RX(op.theta), 0)
     bloq.add(RZ(PI / 2), 0)
 
 
-@register_op(RZ, repository=CNOT_ROTATION_BASIS)
+@register_op(RZ, repository=CNOT_ROTATION_DECOMPOSITION)
 def _RZ(op, bloq):
     bloq.add(RX(-PI / 2), 0)
     bloq.add(RY(op.theta), 0)
@@ -152,14 +152,14 @@ def _RZ(op, bloq):
 
 
 # Two qubit-gates
-@register_op(CRX, repository=CNOT_ROTATION_BASIS)
+@register_op(CRX, repository=CNOT_ROTATION_DECOMPOSITION)
 def _CRX(op, bloq):
     bloq.add(RY(-PI / 2), 1)
     bloq.add(CRZ(op.theta), (0, 1))
     bloq.add(RY(PI / 2), 1)
 
 
-@register_op(CRY, repository=CNOT_ROTATION_BASIS)
+@register_op(CRY, repository=CNOT_ROTATION_DECOMPOSITION)
 def _CRY(op, bloq):
     bloq.add(RY(op.theta / 2), 1)
     bloq.add(CX, (0, 1))
@@ -167,7 +167,7 @@ def _CRY(op, bloq):
     bloq.add(CX, (0, 1))
 
 
-@register_op(CRZ, repository=CNOT_ROTATION_BASIS)
+@register_op(CRZ, repository=CNOT_ROTATION_DECOMPOSITION)
 def _CRZ(op, bloq):
     bloq.add(RZ(op.theta / 2), 1)
     bloq.add(CX, (0, 1))
@@ -175,14 +175,14 @@ def _CRZ(op, bloq):
     bloq.add(CX, (0, 1))
 
 
-@register_op(SWAP, repository=CNOT_ROTATION_BASIS)
+@register_op(SWAP, repository=CNOT_ROTATION_DECOMPOSITION)
 def _SWAP(op, bloq):
     bloq.add(CX, (0, 1))
     bloq.add(CX, (1, 0))
     bloq.add(CX, (0, 1))
 
 
-@register_op(ISWAP, repository=CNOT_ROTATION_BASIS)
+@register_op(ISWAP, repository=CNOT_ROTATION_DECOMPOSITION)
 def _ISWAP(op, bloq):
     bloq.add(RX(PI / 2), 0)
     bloq.add(RX(PI / 2), 1)
@@ -194,7 +194,7 @@ def _ISWAP(op, bloq):
     bloq.add(RX(-PI / 2), 1)
 
 
-@register_op(ISWAPdag, repository=CNOT_ROTATION_BASIS)
+@register_op(ISWAPdag, repository=CNOT_ROTATION_DECOMPOSITION)
 def _ISWAPdag(op, bloq):
     bloq.add(RX(PI / 2), 0)
     bloq.add(RX(PI / 2), 1)
@@ -206,7 +206,7 @@ def _ISWAPdag(op, bloq):
     bloq.add(RX(-PI / 2), 1)
 
 
-@register_op(MS, repository=CNOT_ROTATION_BASIS)
+@register_op(MS, repository=CNOT_ROTATION_DECOMPOSITION)
 def _MS(op, bloq):
     bloq.add(RZ(-op.phi), 0)
     bloq.add(RZ(-op.phi), 1)
@@ -217,7 +217,7 @@ def _MS(op, bloq):
     bloq.add(RZ(op.phi), 1)
 
 
-@register_op(RZX, repository=CNOT_ROTATION_BASIS)
+@register_op(RZX, repository=CNOT_ROTATION_DECOMPOSITION)
 def _RZX(op, bloq):
     bloq.add(RY(-PI / 2), 1)
     bloq.add(CX, (0, 1))
@@ -226,7 +226,7 @@ def _RZX(op, bloq):
     bloq.add(RY(PI / 2), 1)
 
 
-@register_op(SWAPALPHA, repository=CNOT_ROTATION_BASIS)
+@register_op(SWAPALPHA, repository=CNOT_ROTATION_DECOMPOSITION)
 def _SWAPALPHA(op, bloq):
     theta = PI / 2 * (1 + op.alpha)
 
@@ -241,17 +241,17 @@ def _SWAPALPHA(op, bloq):
     bloq.add(RZ(PI / 2), 0)
 
 
-@register_op(SQRTSWAP, repository=CNOT_ROTATION_BASIS)
+@register_op(SQRTSWAP, repository=CNOT_ROTATION_DECOMPOSITION)
 def _SQRTSWAP(op, bloq):
     bloq.add(SWAPALPHA(0.5), (0, 1))
 
 
-@register_op(SQRTSWAPdag, repository=CNOT_ROTATION_BASIS)
+@register_op(SQRTSWAPdag, repository=CNOT_ROTATION_DECOMPOSITION)
 def _SQRTSWAPdag(op, bloq):
     bloq.add(SWAPALPHA(-0.5), (0, 1))
 
 
-@register_op(SQRTISWAP, repository=CNOT_ROTATION_BASIS)
+@register_op(SQRTISWAP, repository=CNOT_ROTATION_DECOMPOSITION)
 def _SQRTISWAP(op, bloq):
     bloq.add(RX(PI / 2), 0)
     bloq.add(RX(PI / 2), 1)
@@ -263,7 +263,7 @@ def _SQRTISWAP(op, bloq):
     bloq.add(RX(-PI / 2), 1)
 
 
-@register_op(SQRTISWAPdag, repository=CNOT_ROTATION_BASIS)
+@register_op(SQRTISWAPdag, repository=CNOT_ROTATION_DECOMPOSITION)
 def _SQRTISWAPdag(op, bloq):
     bloq.add(RX(PI / 2), 0)
     bloq.add(RX(PI / 2), 1)
@@ -275,7 +275,7 @@ def _SQRTISWAPdag(op, bloq):
     bloq.add(RX(-PI / 2), 1)
 
 
-@register_op(BERKELEY, repository=CNOT_ROTATION_BASIS)
+@register_op(BERKELEY, repository=CNOT_ROTATION_DECOMPOSITION)
 def _BERKELEY(op, bloq):
     bloq.add(RX(PI / 2), 0)
     bloq.add(RX(PI / 2), 1)
@@ -287,7 +287,7 @@ def _BERKELEY(op, bloq):
     bloq.add(RX(-PI / 2), 1)
 
 
-@register_op(BERKELEYdag, repository=CNOT_ROTATION_BASIS)
+@register_op(BERKELEYdag, repository=CNOT_ROTATION_DECOMPOSITION)
 def _BERKELEYdag(op, bloq):
     bloq.add(RX(PI / 2), 0)
     bloq.add(RX(PI / 2), 1)
@@ -300,7 +300,7 @@ def _BERKELEYdag(op, bloq):
 
 
 # Three qubit gates
-@register_op(FREDKIN, repository=CNOT_ROTATION_BASIS)
+@register_op(FREDKIN, repository=CNOT_ROTATION_DECOMPOSITION)
 def _FREDKIN(op, bloq):
     ctrl, *target = bloq.qreg  # 1 control and 2 target
 
@@ -331,7 +331,7 @@ def _FREDKIN(op, bloq):
     bloq.add(CX, (target[1], target[0]))
 
 
-@register_op(TOFFOLI, repository=CNOT_ROTATION_BASIS)
+@register_op(TOFFOLI, repository=CNOT_ROTATION_DECOMPOSITION)
 def _TOFFOLI(op, bloq):
     *ctrls, target = bloq.qreg
 

@@ -12,19 +12,16 @@ from qutip import qeye, Qobj, basis, tensor
 from qutip_qip.circuit import CircuitSimulator
 from qutip_qip.circuit.instruction import (
     CircuitInstruction,
-    ConditionalBranchInstruction,
     UnitaryInstruction,
-    LabelInstruction,
     MeasurementInstruction,
 )
 from qutip_qip.decompose import (
-    CNOT_ROTATION_BASIS,
-    CZ_BASIS,
-    ISWAP_BASIS,
-    SQRTSWAP_BASIS,
-    SQRTISWAP_BASIS,
+    CNOT_ROTATION_DECOMPOSITION,
+    CZ_DECOMPOSITION,
+    ISWAP_DECOMPOSITION,
+    SQRTSWAP_DECOMPOSITION,
+    SQRTISWAP_DECOMPOSITION,
 )
-from qutip_qip.operations.conditional import Conditional, Label
 from qutip_qip.operations import (
     AngleUnitary,
     Bloq,
@@ -55,12 +52,12 @@ except ImportError:
         return data
 
 
-_BASIS_REPOSITORY = {
-    "CSIGN": CZ_BASIS,
-    "CZ": CZ_BASIS,
-    "ISWAP": ISWAP_BASIS,
-    "SQRTSWAP": SQRTSWAP_BASIS,
-    "SQRTISWAP": SQRTISWAP_BASIS,
+_DECOMPOSITION_REPOSITORY = {
+    "CSIGN": CZ_DECOMPOSITION,
+    "CZ": CZ_DECOMPOSITION,
+    "ISWAP": ISWAP_DECOMPOSITION,
+    "SQRTSWAP": SQRTSWAP_DECOMPOSITION,
+    "SQRTISWAP": SQRTISWAP_DECOMPOSITION,
 }
 
 
@@ -708,7 +705,7 @@ class QubitCircuit(QuantumCircuit):
         qubits.extend(targets)
 
         if len(classical_controls) > 0:
-            with self.if_test(classical_controls, classical_control_value):
+            with self.if_(classical_controls, classical_control_value):
                 self.add(op=gate, qreg=tuple(qubits), style=style)
         else:
             self.add(op=gate, qreg=tuple(qubits), style=style)
@@ -831,14 +828,17 @@ class QubitCircuit(QuantumCircuit):
             names += ["RX", "RY", "RZ"]
 
         repository = next(
-            (repo for name, repo in _BASIS_REPOSITORY.items() if name in names),
+            (repo for name, repo in _DECOMPOSITION_REPOSITORY.items() if name in names),
             None,
         )
         if repository is None:
-            repository = CNOT_ROTATION_BASIS
+            repository = CNOT_ROTATION_DECOMPOSITION
             names.append("CX")
 
-        primitives = frozenset(std.GATE_CLASS_MAP[name] for name in names) | {std.IDLE}
+        primitives = frozenset(std.GATE_CLASS_MAP[name] for name in names) | {
+            std.IDLE,
+            Mz,
+        }
         bloq = self.decompose(repository, primitives)
 
         qc = QubitCircuit(
@@ -871,16 +871,6 @@ class QubitCircuit(QuantumCircuit):
                         cbits=op_instruction.creg,
                     )
                 )
-
-            elif isinstance(op, Conditional):
-                self._instructions.append(
-                    ConditionalBranchInstruction(
-                        operation=op, cbits=op_instruction.creg
-                    )
-                )
-
-            elif isinstance(op, Label):
-                self._instructions.append(LabelInstruction(operation=op))
 
             elif isinstance(op, Unitary):
                 self._instructions.append(

@@ -248,6 +248,10 @@ class OpInstruction:
                 f"{self.op.name} uses {self.op.num_creg} cbits, got {len(self.creg)}."
             )
 
+        # Repeated qubit check
+        if len(set(self.qreg)) != len(self.qreg):
+            raise ValueError(f"{self.op.name} is given a qubit twice: {self.qreg}.")
+
     def __repr__(self) -> str:
         return f"OpInstruction({repr(self.op)}, qreg={self.qreg}, creg={self.creg})"
 

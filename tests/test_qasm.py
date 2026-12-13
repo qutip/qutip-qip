@@ -4,13 +4,13 @@ from pathlib import Path
 import warnings
 
 import qutip
-from qutip_qip.qasm import read_qasm, circuit_to_qasm_str
-from qutip_qip.circuit import QubitCircuit
 from qutip import tensor, rand_ket, basis, identity
-from qutip_qip.operations.measurement import Mz
-from qutip_qip.operations import expand_operator
 from qutip.measurement import measurement_statistics
+
 import qutip_qip.operations.gates as gates
+from qutip_qip.circuit import QubitCircuit
+from qutip_qip.operations import expand_operator, ClassicalControlCheck, Condition, Mz
+from qutip_qip.qasm import read_qasm, circuit_to_qasm_str
 
 
 def _get_probs(state, measurement_obj, targets):
@@ -83,21 +83,23 @@ def test_qasm_addcircuit():
     qc = read_qasm(filepath)
     assert qc.num_qubits == 2
     assert qc.num_cbits == 2
-    check_gate_instruction_defn(qc.instructions[0], "X", (1,))
-    check_gate_instruction_defn(qc.instructions[1], "H", (0,))
-    check_gate_instruction_defn(qc.instructions[2], "H", (1,))
-    check_gate_instruction_defn(qc.instructions[3], "CX", (1,), (0,))
-    check_gate_instruction_defn(qc.instructions[4], "H", (0,))
-    check_gate_instruction_defn(qc.instructions[5], "H", (1,))
-    assert qc.instructions[6].is_conditional_instruction()
-    assert qc.instructions[6].operation.name == "Cbnz"
-    assert qc.instructions[6].cbits == (0,)
-    assert qc.instructions[7].operation.name == "Cbnz"
-    assert qc.instructions[7].cbits == (1,)
-    check_gate_instruction_defn(qc.instructions[8], "H", (0,))
-    assert qc.instructions[9].is_label_instruction()
-    check_measurement_defn(qc.instructions[10], "Mz", (0,), (0,))
-    check_measurement_defn(qc.instructions[11], "Mz", (1,), (1,))
+
+    def placed_ops(instructions):
+        return [(instruction.op.name, instruction.qreg) for instruction in instructions]
+
+    *before, branch, first_measurement, second_measurement = qc.to_bloq().instructions
+    assert placed_ops(before) == [
+        ("X", (1,)),
+        ("H", (0,)),
+        ("H", (1,)),
+        ("CX", (0, 1)),
+        ("H", (0,)),
+        ("H", (1,)),
+    ]
+    assert branch.condition == Condition((0, 1), ClassicalControlCheck.EQ, 0)
+    assert placed_ops(branch.then.instructions) == [("H", (0,))]
+    assert (first_measurement.qreg, first_measurement.creg) == ((0,), (0,))
+    assert (second_measurement.qreg, second_measurement.creg) == ((1,), (1,))
 
 
 def test_custom_gates():

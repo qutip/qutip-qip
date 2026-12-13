@@ -1,7 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 import warnings
-from qutip_qip.operations.conditional import Conditional, Label, Cbnz, Cbz
 from qutip_qip.operations import Measurement, Op, Unitary, Mz
 
 
@@ -40,14 +39,6 @@ class CircuitInstruction(ABC):
 
     @staticmethod
     def is_measurement_instruction() -> bool:
-        return False
-
-    @staticmethod
-    def is_conditional_instruction() -> bool:
-        return False
-
-    @staticmethod
-    def is_label_instruction() -> bool:
         return False
 
     def to_qasm(self, qasm_out) -> None:
@@ -192,42 +183,3 @@ class MeasurementInstruction(CircuitInstruction):
 
     def __str__(self) -> str:
         return f"Measure(q{self.qubits} -> c{self.cbits})"
-
-
-@dataclass(frozen=True, slots=True)
-class ConditionalBranchInstruction(CircuitInstruction):
-    operation: Conditional
-
-    def __post_init__(self) -> None:
-        super(ConditionalBranchInstruction, self).__post_init__()
-        if not (isinstance(self.operation, Cbz) or isinstance(self.operation, Cbnz)):
-            raise TypeError(
-                f"Operation must be conditional branch, got {type(self.operation)}"
-            )
-
-        if len(self.cbits) != 1:
-            raise ValueError("Conditional Branch instruction must be on a single cbit.")
-
-    @staticmethod
-    def is_conditional_instruction() -> bool:
-        return True
-
-    def __str__(self) -> str:
-        return f"{self.operation}(cbit={self.cbits})"
-
-
-@dataclass(frozen=True, slots=True)
-class LabelInstruction(CircuitInstruction):
-    operation: Label
-
-    def __post_init__(self) -> None:
-        super(LabelInstruction, self).__post_init__()
-        if not isinstance(self.operation, Label):
-            raise TypeError(f"Operation must be label, got {type(self.operation)}")
-
-    @staticmethod
-    def is_label_instruction() -> bool:
-        return True
-
-    def __str__(self) -> str:
-        return str(self.operation)

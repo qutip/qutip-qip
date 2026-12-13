@@ -1,3 +1,5 @@
+import itertools
+import operator
 import pytest
 import os
 import shutil
@@ -20,6 +22,7 @@ from qutip import (
 from qutip.measurement import measurement_statistics
 
 from qutip_qip.circuit import (
+    QuantumCircuit,
     QubitCircuit,
     CircuitSimulator,
     CircuitInstruction,
@@ -27,8 +30,11 @@ from qutip_qip.circuit import (
     MeasurementInstruction,
 )
 from qutip_qip.circuit.draw import TeXRenderer
+from qutip_qip.decompose import CNOT_ROTATION_DECOMPOSITION
 from qutip_qip.decompose.decompose_single_qubit_gate import _ZYZ_rotation
 from qutip_qip.operations import (
+    Controlled,
+    Inverse,
     Unitary,
     gate_sequence_product,
     expand_operator,
@@ -341,7 +347,6 @@ class TestQubitCircuit:
         qc.add_gate(gates.CX, targets=[1], controls=[0])
         qc.add_gate(gates.TOFFOLI, controls=[0, 1], targets=[2])
         qc.add_measurement(Mz, targets=[2], classical_store=1)
-        qc.add_gate(gates.H, targets=[1], classical_controls=[0, 1])
         qc.add_measurement(Mz, targets=[1], classical_store=2)
 
         # checking correct addition of measurements
@@ -351,8 +356,90 @@ class TestQubitCircuit:
 
         # checking if gates are added correctly with measurements
         assert qc.instructions[2].operation == gates.TOFFOLI
-        assert qc.instructions[4].cbits == (0,)
-        assert qc.instructions[5].cbits == (1,)
+
+    @pytest.mark.parametrize(
+        ("check", "compare"),
+        [
+            ("EQ", operator.eq),
+            ("NEQ", operator.ne),
+            ("LT", operator.lt),
+            ("LTE", operator.le),
+            ("GT", operator.gt),
+            ("GTE", operator.ge),
+        ],
+    )
+    def test_if__runs_body_only_when_condition_holds(self, check, compare):
+        for reading, value in itertools.product(range(4), repeat=2):
+            qc = QubitCircuit(1, num_cbits=2)
+            with qc.if_((0, 1), value, check):
+                qc.add(gates.X, qreg=0)
+
+            final_state = qc.run(basis(2, 0), cbits=[reading >> 1, reading & 1])
+            expected = basis(2, 1) if compare(reading, value) else basis(2, 0)
+            assert final_state == expected
+
+    def test_if__body_may_overwrite_its_condition_bit(self):
+        qc = QubitCircuit(2, num_cbits=1)
+        with qc.if_(0, 1):
+            # Qubit 0 is in state 0, so this sets the condition bit back to 0.
+            qc.add(Mz, qreg=0, creg=0)
+            qc.add(gates.X, qreg=1)
+
+        final_state = qc.run(basis([2, 2], [0, 0]), cbits=[1])
+        assert final_state == basis([2, 2], [0, 1])
+
+    @pytest.mark.parametrize("bit", [0, 1])
+    def test_else__runs_only_when_condition_fails(self, bit):
+        qc = QubitCircuit(2, num_cbits=1)
+        with qc.if_(0, 1):
+            qc.add(gates.X, qreg=0)
+        with qc.else_():
+            qc.add(gates.X, qreg=1)
+
+        final_state = qc.run(basis([2, 2], [0, 0]), cbits=[bit])
+        assert final_state == basis([2, 2], [bit, 1 - bit])
+
+    @pytest.mark.parametrize("bit", [0, 1])
+    def test_decompose_keeps_branch(self, bit):
+        qc = QubitCircuit(1, num_cbits=1)
+        with qc.if_(0, 1):
+            qc.add(gates.H, qreg=0)
+        bloq = qc.decompose(
+            CNOT_ROTATION_DECOMPOSITION, frozenset({gates.RX, gates.RY})
+        )
+        (branch,) = bloq.instructions
+
+        # Nothing runs a Bloq yet, so it is copied into a circuit by hand.
+        decomposed = QubitCircuit(1, num_cbits=1)
+        decomposed.add_global_phase(bloq.global_phase)
+        with decomposed.if_(0, 1):
+            decomposed.add_global_phase(branch.then.global_phase)
+            for instruction in branch.then.instructions:
+                decomposed.add(instruction.op, instruction.qreg)
+
+        state = basis(2, 0)
+        expected = qc.run(state, cbits=[bit])
+        assert (decomposed.run(state, cbits=[bit]) - expected).norm() < 1e-12
+
+    @pytest.mark.parametrize("modifier", [Inverse, Controlled])
+    def test_modifier_rejects_target_whose_rule_is_not_unitary(self, modifier):
+        class MeasureThenFlip(Unitary):
+            num_qreg = 1
+
+        repository = CNOT_ROTATION_DECOMPOSITION.scope()
+
+        @repository.register(MeasureThenFlip)
+        def _measure_then_flip(op, bloq):
+            (bit,) = bloq.add_aux_creg()
+            bloq.add(Mz, 0, bit)
+            with bloq.if_(bit, 1):
+                bloq.add(gates.X, 0)
+
+        op = modifier(MeasureThenFlip)
+        qc = QubitCircuit(op.num_qreg)
+        qc.add(op, qreg=range(op.num_qreg))
+        with pytest.raises(NotImplementedError, match="not unitary"):
+            qc.decompose(repository, frozenset({gates.X, Mz}))
 
     @pytest.mark.parametrize("gate", [gates.X, gates.Y, gates.Z, gates.S, gates.T])
     def test_exceptions(self, gate):
@@ -412,11 +499,9 @@ class TestQubitCircuit:
         qc.add(Mz, qreg=0, creg=0)
 
         cbit = 0
-        with qc.if_test(cbit, 1):
+        with qc.if_(cbit, 1):
             qc.add(gates.X, qreg=0)
             qc.add(gates.X, qreg=1)
-
-        qc.build()
 
         result = qc.run()
         fid = qutip.fidelity(result, basis(4, 0))
@@ -430,11 +515,9 @@ class TestQubitCircuit:
         qc.add(Mz, qreg=0, creg=0)
 
         cbit = 0
-        with qc.if_test(cbit, 0, "NEQ"):
+        with qc.if_(cbit, 0, "NEQ"):
             qc.add(gates.X, qreg=0)
             qc.add(gates.X, qreg=1)
-
-        qc.build()
 
         result = qc.run()
         fid = qutip.fidelity(result, basis(4, 0))
@@ -448,11 +531,9 @@ class TestQubitCircuit:
         qc.add(Mz, qreg=0, creg=0)
 
         cbit = 0
-        with qc.if_test(cbit, 0, "GT"):
+        with qc.if_(cbit, 0, "GT"):
             qc.add(gates.X, qreg=0)
             qc.add(gates.X, qreg=1)
-
-        qc.build()
 
         result = qc.run()
         fid = qutip.fidelity(result, basis(4, 0))
@@ -828,11 +909,11 @@ class TestQubitCircuit:
 
     @pytest.mark.parametrize(
         ("check", "value"),
-        [("EQ", 1), ("NEQ", 0), ("GT", 0)],
+        [("EQ", 1), ("NEQ", 0)],
     )
     def test_latex_code_conditional_blocks(self, check, value):
         qc = QubitCircuit(1, num_cbits=1, reverse_states=True)
-        with qc.if_test(0, value, check):
+        with qc.if_(0, value, check):
             qc.add(gates.X, qreg=0)
             qc.add(gates.X, qreg=0)
 
