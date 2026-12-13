@@ -25,9 +25,6 @@ from qutip_qip.circuit import (
     QuantumCircuit,
     QubitCircuit,
     CircuitSimulator,
-    CircuitInstruction,
-    UnitaryInstruction,
-    MeasurementInstruction,
 )
 from qutip_qip.circuit.draw import TeXRenderer
 from qutip_qip.decompose import CNOT_ROTATION_DECOMPOSITION
@@ -35,6 +32,7 @@ from qutip_qip.decompose.decompose_single_qubit_gate import _ZYZ_rotation
 from qutip_qip.operations import (
     Controlled,
     Inverse,
+    Measurement,
     Unitary,
     gate_sequence_product,
     expand_operator,
@@ -178,30 +176,29 @@ class TestQubitCircuit:
         qc.add_gate(gates.RX(-np.pi / 2), targets=[3])
 
         # Test explicit gate addition
-        assert qc.instructions[0].operation == gates.CX
-        assert qc.instructions[0].targets == (1,)
-        assert qc.instructions[0].controls == (0,)
+        assert qc.instructions[0].op == gates.CX
+        assert qc.instructions[0].qreg == (0, 1)
 
         # Test direct gate addition
-        assert qc.instructions[1].operation == gates.SWAP
-        assert qc.instructions[1].targets == (1, 4)
+        assert qc.instructions[1].op == gates.SWAP
+        assert qc.instructions[1].qreg == (1, 4)
 
         # Test specified position gate addition
-        assert qc.instructions[3].operation == gates.H
-        assert qc.instructions[3].targets == (3,)
+        assert qc.instructions[3].op == gates.H
+        assert qc.instructions[3].qreg == (3,)
 
         # Test adding 1 qubit gate on [start, end] qubits
-        assert isinstance(qc.instructions[5].operation, gates.RY)
-        assert qc.instructions[5].targets == (4,)
-        assert qc.instructions[5].operation.arg_value[0] == np.pi / 2
-        assert isinstance(qc.instructions[6].operation, gates.RY)
-        assert qc.instructions[6].targets == (5,)
-        assert qc.instructions[6].operation.arg_value[0] == np.pi / 2
+        assert isinstance(qc.instructions[5].op, gates.RY)
+        assert qc.instructions[5].qreg == (4,)
+        assert qc.instructions[5].op.params[0] == np.pi / 2
+        assert isinstance(qc.instructions[6].op, gates.RY)
+        assert qc.instructions[6].qreg == (5,)
+        assert qc.instructions[6].op.params[0] == np.pi / 2
 
         # Test adding 1 qubit gate on qubits [3]
-        assert isinstance(qc.instructions[7].operation, gates.RX)
-        assert qc.instructions[7].targets == (3,)
-        assert qc.instructions[7].operation.arg_value[0] == -np.pi / 2
+        assert isinstance(qc.instructions[7].op, gates.RX)
+        assert qc.instructions[7].qreg == (3,)
+        assert qc.instructions[7].op.params[0] == -np.pi / 2
 
         class DUMMY1(Unitary):
             num_qreg = 1
@@ -231,7 +228,7 @@ class TestQubitCircuit:
             "DUMMY1",
             "DUMMY2",
         ]
-        actual_gate_names = [ins.operation.name for ins in qc.instructions]
+        actual_gate_names = [ins.op.name for ins in qc.instructions]
         assert actual_gate_names == expected_gate_names
 
     def test_add_circuit(self):
@@ -249,56 +246,29 @@ class TestQubitCircuit:
         qc.add_gate(gates.RY(1.570796), targets=4)
         qc.add_gate(gates.RY(1.570796), targets=5)
         qc.add_gate(gates.CRX(np.pi / 2), controls=[1], targets=[2])
-        qc.build()
 
         qc1 = QubitCircuit(6, num_cbits=2)
         qc1.add_circuit(qc)
-        qc1.build()
 
         # Test if all gates and measurements are added
         assert len(qc1.instructions) == len(qc.instructions)
-
-        for i in range(len(qc1.instructions)):
-            assert (
-                qc1.instructions[i].operation.name == qc.instructions[i].operation.name
-            )
-            assert qc1.instructions[i].qubits[0] == qc.instructions[i].qubits[0]
-            if qc1.instructions[i].is_gate_instruction() and (
-                qc.instructions[i].is_gate_instruction()
-            ):
-                if qc.instructions[i].operation.is_controlled:
-                    assert qc1.instructions[i].controls == qc.instructions[i].controls
-                assert (
-                    qc1.instructions[i].cbits_ctrl_value
-                    == qc.instructions[i].cbits_ctrl_value
-                )
-            elif (
-                qc1.instructions[i].is_measurement_instruction()
-                and qc.instructions[i].is_measurement_instruction()
-            ):
-                assert qc1.instructions[i].cbits == qc.instructions[i].cbits
+        assert qc1.instructions == qc.instructions
 
         # Test exception when qubit out of range
         pytest.raises(NotImplementedError, qc1.add_circuit, qc, start=4)
 
         qc2 = QubitCircuit(8, num_cbits=2)
         qc2.add_circuit(qc, start=2)
-        qc2.build()
 
         # Test if all gates are added
         assert len(qc2.instructions) == len(qc.instructions)
 
         # Test if the positions are correct
         for i in range(len(qc2.instructions)):
-            if qc.instructions[i].is_gate_instruction():
-                assert (
-                    qc2.instructions[i].targets[0] == qc.instructions[i].targets[0] + 2
-                )
-                if qc.instructions[i].operation.is_controlled:
-                    assert (
-                        qc2.instructions[i].controls[0]
-                        == qc.instructions[i].controls[0] + 2
-                    )
+            if isinstance(qc.instructions[i].op, Unitary):
+                assert qc2.instructions[i].qreg[-1] == qc.instructions[i].qreg[-1] + 2
+                if qc.instructions[i].op.is_controlled:
+                    assert qc2.instructions[i].qreg[0] == qc.instructions[i].qreg[0] + 2
 
     def test_add_state(self):
         """
@@ -350,12 +320,12 @@ class TestQubitCircuit:
         qc.add_measurement(Mz, targets=[1], classical_store=2)
 
         # checking correct addition of measurements
-        assert qc.instructions[0].qubits[0] == 0
-        assert qc.instructions[0].cbits[0] == 0
-        assert qc.instructions[3].operation is Mz
+        assert qc.instructions[0].qreg[0] == 0
+        assert qc.instructions[0].creg[0] == 0
+        assert qc.instructions[3].op is Mz
 
         # checking if gates are added correctly with measurements
-        assert qc.instructions[2].operation == gates.TOFFOLI
+        assert qc.instructions[2].op == gates.TOFFOLI
 
     @pytest.mark.parametrize(
         ("check", "compare"),
@@ -464,32 +434,26 @@ class TestQubitCircuit:
         qc.add(gates.CZ, qreg=(1, 0))
         qc.add(gates.S, 1)
         qc.add(gates.T, 2)
-        qc.build()
 
-        assert qc.instructions[8].operation == gates.T
-        assert qc.instructions[7].operation == gates.S
-        assert qc.instructions[6].operation == gates.CZ
-        assert qc.instructions[5].operation == gates.CT
-        assert qc.instructions[4].operation == gates.Z
-        assert qc.instructions[3].operation == gates.CS
-        assert qc.instructions[2].operation == gates.Y
-        assert qc.instructions[1].operation == gates.CY
-        assert qc.instructions[0].operation == gates.X
+        assert qc.instructions[8].op == gates.T
+        assert qc.instructions[7].op == gates.S
+        assert qc.instructions[6].op == gates.CZ
+        assert qc.instructions[5].op == gates.CT
+        assert qc.instructions[4].op == gates.Z
+        assert qc.instructions[3].op == gates.CS
+        assert qc.instructions[2].op == gates.Y
+        assert qc.instructions[1].op == gates.CY
+        assert qc.instructions[0].op == gates.X
 
-        assert qc.instructions[8].targets == (2,)
-        assert qc.instructions[7].targets == (1,)
-        assert qc.instructions[6].targets == (0,)
-        assert qc.instructions[5].targets == (1,)
-        assert qc.instructions[4].targets == (1,)
-        assert qc.instructions[3].targets == (0,)
-        assert qc.instructions[2].targets == (2,)
-        assert qc.instructions[1].targets == (1,)
-        assert qc.instructions[0].targets == (0,)
-
-        assert qc.instructions[6].controls == (1,)
-        assert qc.instructions[5].controls == (2,)
-        assert qc.instructions[3].controls == (1,)
-        assert qc.instructions[1].controls == (0,)
+        assert qc.instructions[8].qreg == (2,)
+        assert qc.instructions[7].qreg == (1,)
+        assert qc.instructions[6].qreg == (1, 0)
+        assert qc.instructions[5].qreg == (2, 1)
+        assert qc.instructions[4].qreg == (1,)
+        assert qc.instructions[3].qreg == (1, 0)
+        assert qc.instructions[2].qreg == (2,)
+        assert qc.instructions[1].qreg == (0, 1)
+        assert qc.instructions[0].qreg == (0,)
 
     def test_classical_control_flow_eq(self):
         qc = QubitCircuit(num_qubits=2, num_cbits=1)
@@ -538,34 +502,6 @@ class TestQubitCircuit:
         result = qc.run()
         fid = qutip.fidelity(result, basis(4, 0))
         assert pytest.approx(fid, 1.0e-6) == 1
-
-    def test_reverse(self):
-        """
-        Reverse a quantum circuit
-        """
-        qc = QubitCircuit(3, num_cbits=1)
-
-        qc.add_gate(gates.RX(3.141), targets=[0])
-        qc.add_gate(gates.CX, targets=[1], controls=[0])
-        qc.add_measurement(Mz, targets=[1], classical_store=0)
-        qc.add_gate(gates.H, targets=[2])
-        # Keep input output same
-
-        qc.add_state("0", targets=[0])
-        qc.add_state("+", targets=[1], state_type="output")
-        qc.add_state("-", targets=[1])
-
-        qc_rev = qc.reverse_circuit()
-        qc_rev.build()
-
-        assert qc_rev.instructions[0].operation == gates.H
-        assert qc_rev.instructions[1].operation is Mz
-        assert qc_rev.instructions[2].operation == gates.CX
-        assert isinstance(qc_rev.instructions[3].operation, gates.RX)
-
-        assert qc_rev.input_states[0] == "0"
-        assert qc_rev.input_states[2] is None
-        assert qc_rev.output_states[1] == "+"
 
     def test_user_gate(self):
         """
@@ -625,7 +561,7 @@ class TestQubitCircuit:
         with pytest.warns(DeprecationWarning):
             qc_h.user_gates = {"CUSTOMH": custom_h}
         qc_h.add_gate("CUSTOMH", targets=[0])
-        assert qc_h.instructions[0].operation.name == "CUSTOMH"
+        assert qc_h.instructions[0].op.name == "CUSTOMH"
         assert _op_dist(qc_h.compute_unitary(), gates.H.get_qobj()) < 1e-12
 
         # 2) Single-parameter custom gate.
@@ -635,8 +571,8 @@ class TestQubitCircuit:
             qc_rx.user_gates = {"CUSTOMRX": custom_rx}
         with pytest.warns(DeprecationWarning):
             qc_rx.add_gate("CUSTOMRX", targets=[0], arg_value=theta_rx)
-        assert qc_rx.instructions[0].operation.name == "CUSTOMRX"
-        assert qc_rx.instructions[0].operation.arg_value == (theta_rx,)
+        assert qc_rx.instructions[0].op.name == "CUSTOMRX"
+        assert qc_rx.instructions[0].op.params == (theta_rx,)
         assert _op_dist(qc_rx.compute_unitary(), gates.RX(theta_rx).get_qobj()) < 1e-12
 
         # 3) Controlled custom gate (2-qubit matrix with explicit control).
@@ -646,8 +582,8 @@ class TestQubitCircuit:
             qc_ctrl.user_gates = {"CTRLRX": ctrl_rx}
         with pytest.warns(DeprecationWarning):
             qc_ctrl.add_gate("CTRLRX", controls=[0], targets=[1], arg_value=theta_ctrl)
-        assert qc_ctrl.instructions[0].operation.name == "CTRLRX"
-        assert qc_ctrl.instructions[0].qubits == (0, 1)
+        assert qc_ctrl.instructions[0].op.name == "CTRLRX"
+        assert qc_ctrl.instructions[0].qreg == (0, 1)
         assert _op_dist(qc_ctrl.compute_unitary(), ctrl_rx(theta_ctrl)) < 1e-12
 
     def test_N_level_system(self):
@@ -821,10 +757,10 @@ class TestQubitCircuit:
         inds_list = []
 
         for circ_instruction in qc.instructions:
-            if circ_instruction.is_measurement_instruction():
+            if isinstance(circ_instruction.op, Measurement):
                 continue
             else:
-                inds_list.append(circ_instruction.qubits)
+                inds_list.append(circ_instruction.qreg)
 
         U_1, _ = gate_sequence_product(U_list, inds_list=inds_list, expand=True)
         U_2 = gate_sequence_product(U_list_expanded, left_to_right=True, expand=False)
@@ -984,16 +920,21 @@ class TestQubitCircuit:
             qc.draw("svg", file_svg.split(".")[0], True)
             assert file_svg in os.listdir(".")
 
-    def test_circuit_chain_structure(self):
-        """
-        Test if the transpiler correctly inherit the properties of a circuit.
-        """
-        qc = QubitCircuit(3, reverse_states=True)
-        qc.add_gate(gates.CX, targets=[2], controls=[0])
-        qc2 = to_chain_structure(qc)
+    @pytest.mark.parametrize(
+        ["setup", "adjacent"], [("linear", {1}), ("circular", {1, 4})]
+    )
+    def test_circuit_chain_structure(self, setup, adjacent):
+        qc = QubitCircuit(5)
+        qc.add_gate(gates.CX, controls=[0], targets=[3])
+        bloq = to_chain_structure(qc.to_bloq(), setup)
 
-        assert qc2.reverse_states is True
-        assert qc2.input_states == [None] * 3
+        for instruction in bloq.instructions:
+            first, second = instruction.qreg
+            assert abs(first - second) in adjacent
+
+        U_1 = qc.compute_unitary()
+        U_2 = QubitCircuit.from_bloq(bloq).compute_unitary()
+        np.testing.assert_allclose(U_1.full(), U_2.full())
 
 
 class TestAddGateError:
@@ -1069,82 +1010,6 @@ class TestAddGateError:
                 classical_controls=[0],
                 classical_control_value=-1,  # Can't be negative
             )
-
-
-class TestInstructionErrors:
-    def test_instruction_post_init_errors(self):
-        class MockInstruction(CircuitInstruction):
-            def to_qasm(self, qasm_out):
-                pass
-
-            def __str__(self):
-                return ""
-
-        with pytest.raises(TypeError):
-            MockInstruction(
-                "gate", qubits=[0], cbits=()
-            )  # Must pass a tuple for qubits
-
-        with pytest.raises(ValueError):
-            MockInstruction(
-                "gate", qubits=(0.5,), cbits=()
-            )  # All qubit indices must be an int
-
-        with pytest.raises(ValueError):
-            MockInstruction(
-                "gate", qubits=(-1,), cbits=()
-            )  # qubit indices must be non-negative
-
-        with pytest.raises(ValueError, match="Found repeated qubits"):
-            MockInstruction("gate", qubits=(0, 0), cbits=())
-
-        with pytest.raises(ValueError, match="Found repeated cbits"):
-            MockInstruction("gate", qubits=(0,), cbits=(0, 0))
-
-    def test_gate_instruction_errors(self):
-        with pytest.raises(TypeError):
-            UnitaryInstruction(operation="not a gate", qubits=(0,))
-
-        with pytest.raises(ValueError):
-            UnitaryInstruction(operation=gates.X, qubits=(0, 1))  # requires 1 qubits
-
-        with pytest.raises(ValueError):
-            UnitaryInstruction(operation=gates.X, qubits=(0,), cbits=(0,))
-            # cbits_ctrl_value can't be None if classical controls are provided
-
-        with pytest.raises(ValueError):
-            # Classical Control value can't be negative
-            UnitaryInstruction(
-                operation=gates.X, qubits=(0,), cbits=(0,), cbits_ctrl_value=-1
-            )
-
-        with pytest.raises(ValueError):
-            # Classical Control value can't be greater than 1 in this case
-            UnitaryInstruction(
-                operation=gates.X, qubits=(0,), cbits=(0,), cbits_ctrl_value=2
-            )
-
-    def test_gate_instruction_attr_forwarding(self):
-        """
-        Temporarily test that UnitaryInstruction forwards attributes of the underlying gate operation.
-        """
-        instr = UnitaryInstruction(operation=gates.RX(np.pi / 3), qubits=(0,))
-
-        with pytest.warns(DeprecationWarning):
-            assert instr.name == "RX"
-        with pytest.warns(DeprecationWarning):
-            assert instr.num_qubits == 1
-        with pytest.warns(DeprecationWarning):
-            assert np.isclose(instr.arg_value, np.pi / 3)
-
-    def test_measurement_instruction_errors(self):
-        with pytest.raises(TypeError):
-            # Operation must be of type Measurement
-            MeasurementInstruction(operation="M0", qubits=(0,), cbits=(0,))
-
-        with pytest.raises(ValueError):
-            # Measurement requires equal number of qubits and cbits
-            MeasurementInstruction(operation=Mz, qubits=(0, 1), cbits=(0,))
 
 
 def test_gates_class():

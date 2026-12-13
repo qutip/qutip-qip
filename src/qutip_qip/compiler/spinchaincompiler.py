@@ -140,15 +140,15 @@ class SpinChainCompiler(GateCompiler):
         A list of :obj:`.PulseInstruction`, including the compiled pulse
         information for this gate.
         """
-        targets = circuit_instruction.targets
+        qubits = circuit_instruction.qreg
         coeff, tlist = self.generate_pulse_shape(
             args["shape"],
             args["num_samples"],
-            maximum=self.params[param_label][targets[0]],
+            maximum=self.params[param_label][qubits[0]],
             # The operator is Pauli Z/X/Y, without 1/2.
-            area=circuit_instruction.operation.arg_value[0] / 2.0 / np.pi * 0.5,
+            area=circuit_instruction.op.params[0] / 2.0 / np.pi * 0.5,
         )
-        pulse_info = [(op_label + str(targets[0]), coeff)]
+        pulse_info = [(op_label + str(qubits[0]), coeff)]
         return [PulseInstruction(circuit_instruction, tlist, pulse_info)]
 
     def rz_compiler(self, circuit_instruction, args):
@@ -192,8 +192,8 @@ class SpinChainCompiler(GateCompiler):
         return self._rotation_compiler(circuit_instruction, "sx", "sx", args)
 
     def _swap_compiler(self, circuit_instruction, area, args):
-        targets = circuit_instruction.targets
-        q1, q2 = min(targets), max(targets)
+        qubits = circuit_instruction.qreg
+        q1, q2 = min(qubits), max(qubits)
         g = self.params["sxsy"][q1]
         maximum = g
         coeff, tlist = self.generate_pulse_shape(

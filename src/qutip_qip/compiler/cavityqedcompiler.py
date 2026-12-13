@@ -1,7 +1,7 @@
 import numpy as np
 
-from qutip_qip.circuit import UnitaryInstruction
 from qutip_qip.compiler import GateCompiler, PulseInstruction
+from qutip_qip.operations import OpInstruction
 from qutip_qip.operations.gates import RX, RZ, ISWAP, SQRTISWAP, GLOBALPHASE
 
 
@@ -107,15 +107,15 @@ class CavityQEDCompiler(GateCompiler):
         A list of :obj:`.PulseInstruction`, including the compiled pulse
         information for this gate.
         """
-        targets = circuit_instruction.targets
+        qubits = circuit_instruction.qreg
         coeff, tlist = self.generate_pulse_shape(
             args["shape"],
             args["num_samples"],
-            maximum=self.params[param_label][targets[0]],
+            maximum=self.params[param_label][qubits[0]],
             # The operator is Pauli Z/X/Y, without 1/2.
-            area=circuit_instruction.operation.arg_value[0] / (4.0 * np.pi),
+            area=circuit_instruction.op.params[0] / (4.0 * np.pi),
         )
-        pulse_info = [(op_label + str(targets[0]), coeff)]
+        pulse_info = [(op_label + str(qubits[0]), coeff)]
         return [PulseInstruction(circuit_instruction, tlist, pulse_info)]
 
     def rz_compiler(self, circuit_instruction, args):
@@ -159,7 +159,7 @@ class CavityQEDCompiler(GateCompiler):
         return self._rotation_compiler(circuit_instruction, "sx", "sx", args)
 
     def _swap_compiler(self, circuit_instruction, area, correction_angle, args):
-        q1, q2 = circuit_instruction.targets
+        q1, q2 = circuit_instruction.qreg
         pulse_info = []
         pulse_name = "sz" + str(q1)
         coeff = self.wq[q1] - self.params["w0"]
@@ -187,13 +187,13 @@ class CavityQEDCompiler(GateCompiler):
 
         # corrections
         compiled_gate1 = self.gate_compiler[RZ](
-            UnitaryInstruction(operation=RZ(correction_angle), qubits=(q1,)),
+            OpInstruction(RZ(correction_angle), qreg=(q1,)),
             args,
         )
         instruction_list += compiled_gate1
 
         compiled_gate2 = self.gate_compiler[RZ](
-            UnitaryInstruction(operation=RZ(correction_angle), qubits=(q2,)),
+            OpInstruction(RZ(correction_angle), qreg=(q2,)),
             args,
         )
         instruction_list += compiled_gate2

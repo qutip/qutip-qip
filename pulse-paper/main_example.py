@@ -43,7 +43,7 @@ Scheduler("ASAP").schedule(qc)
 
 inst_list = []
 for circ_ins in qc.instructions:
-    if circ_ins.operation in (H, X):
+    if circ_ins.op in (H, X):
         inst_list.append(PulseInstruction(circ_ins, duration=1))
     else:
         inst_list.append(PulseInstruction(circ_ins, duration=2))

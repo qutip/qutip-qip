@@ -13,7 +13,7 @@ from .inverse import Inverse
 from .controlled import Controlled
 from .measurement import Measurement, Mz
 from .conditional import Condition, ClassicalControlCheck
-from .bloq import Bloq, BloqBuilder, Branch
+from .bloq import Bloq, BloqBuilder, BloqInstruction, Branch
 from .bloq_repository import BloqRepository, DEFAULT_REPOSITORY, register_op
 from .helper import Power, remap_bloq
 from .decompose import decompose
@@ -65,6 +65,7 @@ __all__ = [
     "Power",
     "Bloq",
     "BloqBuilder",
+    "BloqInstruction",
     "BloqRepository",
     "DEFAULT_REPOSITORY",
     "decompose",

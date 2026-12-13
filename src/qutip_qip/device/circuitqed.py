@@ -74,7 +74,7 @@ class SCQubits(ModelProcessor):
         self.pulse_mode = "continuous"
 
     def topology_map(self, qc):
-        return to_chain_structure(qc)
+        return to_chain_structure(qc.to_bloq())
 
 
 class SCQubitsModel(Model):
