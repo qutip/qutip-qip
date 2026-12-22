@@ -3,6 +3,22 @@ Changelog
 *********
 
 
+Version 0.4.3 (December 22, 2026)
++++++++++++++++++++++++++++++++++
+
+This micro release fixes bugs in pulse simulations and OpenQASM export and improves compatibility with Matplotlib and NumPy.
+
+Bug Fixes
+---------
+- Fix the colors of pulse groups in ``Processor.plot_pulses`` with Matplotlib 3.11. (`#415 <https://github.com/qutip/qutip-qip/pull/415>`_ by Boxi Li)
+- Prevent ``Processor.run_state`` from modifying the user's ``c_ops`` list and handle tuples and single collapse operators correctly. (`#427 <https://github.com/qutip/qutip-qip/pull/427>`_ by G Karthik Koundinya)
+- Fix a division by zero in ``RelaxationNoise`` when ``t2 == 2 * t1``. (`#444 <https://github.com/qutip/qutip-qip/pull/444>`_ by G Karthik Koundinya)
+- Fix the operator dimensions in ``ZZCrossTalk`` for neighboring subsystems with different numbers of levels. (`#311 <https://github.com/qutip/qutip-qip/pull/311>`_ by Mudit Maheshwari)
+- Correct the OpenQASM definition of the ``SQRTNOT`` gate. (`#449 <https://github.com/qutip/qutip-qip/pull/449>`_ by Ankit Sahoo)
+- Use scalar probabilities when sampling measurement outcomes in the Qiskit pulse backend to avoid a NumPy deprecation warning.
+- Include ``VERSION`` in the source distribution so that ``qutip-qip`` can be installed from the source archive. (`#389 <https://github.com/qutip/qutip-qip/pull/389>`_ by Mayank Goel)
+
+
 Version 0.4.2 (June 23, 2026)
 +++++++++++++++++++++++++++++
 
