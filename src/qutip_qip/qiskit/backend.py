@@ -129,7 +129,7 @@ class QiskitSimulatorBase(BackendV1):
 
         # squares of coefficients are the probabilities
         # for a ket vector
-        return np.array([np.abs(coef) ** 2 for coef in state])
+        return np.array([np.abs(coef) ** 2 for coef in state]).ravel()
 
 
 class QiskitCircuitSimulator(QiskitSimulatorBase):
