@@ -175,3 +175,20 @@ class TestPulse:
             drift.get_ideal_qobjevo(dims=[3, 2])(0).full(),
             tensor(identity(3), sigmaz()).full(),
         )
+
+    def test_fill_coeff_complex_step_func(self):
+        from qutip_qip.pulse.utils.fill_coeff import fill_coeff
+
+        old_coeffs = [1 + 2j, 3 + 4j]
+        old_tlist = [0.0, 1.0, 2.0]
+        full_tlist = [0.0, 0.5, 1.0, 1.5, 2.0]
+
+        result = fill_coeff(
+            old_coeffs,
+            old_tlist,
+            full_tlist,
+            args={"_step_func_coeff": True},
+        )
+        expected = np.array([1 + 2j, 1 + 2j, 3 + 4j, 3 + 4j, 0 + 0j])
+        assert np.iscomplexobj(result)
+        assert_allclose(result, expected)
