@@ -34,6 +34,11 @@ class GateCompiler:
         for implementation.
         Note that for continuous pulse, the first coeff should always be 0.
 
+    min_pulse_duration: float or None
+        Shortest positive duration of a compiled instruction with control
+        pulses in the most recent successful compilation. Initially None,
+        and None if the compilation produced no such instructions.
+
     args: dict
         The compilation configurations.
         It will be passed to each compiling functions.
@@ -69,6 +74,7 @@ class GateCompiler:
             "num_samples": None,
             "params": self.params,
         }
+        self.min_pulse_duration = None
         self.global_phase = 0.0
         if pulse_dict is not None:
             warnings.warn(
@@ -206,6 +212,7 @@ class GateCompiler:
             instruction_list += instruction
 
         if not instruction_list:
+            self.min_pulse_duration = None
             return None, None
 
         # schedule
@@ -240,6 +247,14 @@ class GateCompiler:
         for key, index in pulse_ind_map.items():
             compiled_tlist_map[key] = compiled_tlist[index]
             compiled_coeffs_map[key] = compiled_coeffs[index]
+        self.min_pulse_duration = min(
+            (
+                instruction.duration
+                for instruction in instruction_list
+                if instruction.pulse_info and instruction.duration > 0
+            ),
+            default=None,
+        )
         return compiled_tlist_map, compiled_coeffs_map
 
     def _schedule(self, instruction_list, schedule_mode):

@@ -260,6 +260,17 @@ This allows the use of compiled Cython code in QuTiP to achieve better performan
 
 For the predefined physical models described in the previous subsection, the corresponding compilers are also included and they will be used when calling the method :obj:`.Processor.load_circuit`.
 
+When a short control pulse follows a long idle period, an adaptive solver
+can step over the pulse. If you pass a compiler to
+:meth:`.ModelProcessor.load_circuit`, its ``min_pulse_duration`` attribute
+gives the shortest positive duration of an instruction that drives a control.
+For example, for a circuit with rectangular pulses you can use::
+
+    processor.load_circuit(qc, compiler=compiler)
+    result = processor.run_state(
+        init_state, options={"max_step": compiler.min_pulse_duration / 2}
+    )
+
 .. Note::
     It is expected that the output of the compiler will change after the official release of qutip-v5.
     The use of the new ``Coefficient`` class will allow more flexibility and improve performance.
