@@ -252,3 +252,31 @@ def test_parsing_mode(tmp_path):
 
     fidelity = qutip.average_gate_fidelity(propagator, gates.SWAP.get_qobj())
     pytest.approx(fidelity, 1.0)
+
+
+def test_read_qasm_header_inline_comment():
+    qasm_str = (
+        "OPENQASM 2.0; // header comment\n"
+        'include "qelib1.inc"; // standard library\n'
+        "qreg q[1];\n"
+        "h q[0]; // hadamard\n"
+    )
+    qc = read_qasm(qasm_str, strmode=True)
+    assert qc.num_qubits == 1
+    assert len(qc.instructions) == 1
+    assert qc.instructions[0].operation == gates.H
+
+
+@pytest.mark.parametrize(
+    "qasm_str",
+    [
+        "",
+        "   \n\t\n",
+        "// only a comment\n   // second comment\n",
+    ],
+)
+def test_read_qasm_empty_or_comment_only_raises_syntax_error(qasm_str):
+    with pytest.raises(
+        SyntaxError, match="QASM: File does not contain QASM 2.0 header"
+    ):
+        read_qasm(qasm_str, strmode=True)

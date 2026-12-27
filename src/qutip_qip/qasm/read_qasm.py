@@ -48,22 +48,20 @@ def read_qasm(
         f.close()
 
     # split input into lines and ignore comments
-    qasm_lines = [line.strip() for line in qasm_lines]
-    qasm_lines = list(filter(lambda x: x[:2] != "//" and x != "", qasm_lines))
-    # QASMBench Benchmark Suite has lines that have comments after instructions.
-    # Not sure if QASM standard allows this.
-    for i in range(len(qasm_lines)):
-        qasm_line = qasm_lines[i]
-        loc_comment = qasm_line.find("//")
+    cleaned_lines = []
+    for line in qasm_lines:
+        loc_comment = line.find("//")
         if loc_comment >= 0:
-            qasm_line = qasm_line[0:loc_comment]
-        qasm_lines[i] = qasm_line
+            line = line[:loc_comment]
+        line = line.strip()
+        if line:
+            cleaned_lines.append(line)
+    qasm_lines = cleaned_lines
 
     if version != "2.0":
-        raise NotImplementedError("QASM: Only OpenQASM 2.0 \
-                                  is currently supported.")
+        raise NotImplementedError("QASM: Only OpenQASM 2.0 is currently supported.")
 
-    if qasm_lines.pop(0) != "OPENQASM 2.0;":
+    if not qasm_lines or qasm_lines.pop(0) != "OPENQASM 2.0;":
         raise SyntaxError("QASM: File does not contain QASM 2.0 header")
 
     qasm_obj = QasmProcessor(qasm_lines, mode=mode, version=version)
