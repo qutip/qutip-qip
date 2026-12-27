@@ -16,7 +16,7 @@ from qutip_qip.compiler import (
 )
 from qutip_qip.circuit import QubitCircuit
 from qutip_qip.operations import AngleParametricGate
-from qutip_qip.operations.gates import X, RX
+from qutip_qip.operations.gates import IDLE, X, RX
 from qutip import basis, fidelity
 
 
@@ -197,6 +197,25 @@ def test_compiler_without_pulse_dict():
     processor.load_circuit(circuit, compiler=compiler)
     result = processor.run_state(basis([2, 2], [0, 0]))
     assert abs(fidelity(result.states[-1], basis([2, 2], [1, 1])) - 1.0) < 1.0e-6
+
+
+@pytest.mark.parametrize("schedule_mode", [None, "ASAP"])
+def test_min_pulse_duration(schedule_mode):
+    """Measure whole driven pulses and clear the minimum on compiler reuse."""
+    processor = LinearSpinChain(2, sx=0.25)
+    compiler = SpinChainCompiler(2, processor.params)
+    compiler.args.update(shape="hann", num_samples=21)
+    circuit = QubitCircuit(2)
+    circuit.add_gate(RX(np.pi), targets=0)
+    circuit.add_gate(IDLE(0.1), targets=0)
+    circuit.add_gate(RX(np.pi / 2), targets=0)
+
+    compiler.compile(circuit, schedule_mode=schedule_mode)
+    # The two Hann pulses last 2 and 1 time units, respectively.
+    assert compiler.min_pulse_duration == pytest.approx(1.0)
+
+    compiler.compile(QubitCircuit(2))
+    assert compiler.min_pulse_duration is None
 
 
 def test_compiler_result_format():
