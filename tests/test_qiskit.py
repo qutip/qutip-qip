@@ -15,9 +15,10 @@ from qutip_qip.device import (
     CircularSpinChain,
     DispersiveCavityQED,
 )
-from qutip_qip.operations.gates import X, CX, RX, H
+from qutip_qip.operations.gates import X, CX, RX, H, QASMU
 
 from qiskit import QuantumCircuit
+from qiskit.circuit.library import U3Gate
 from qiskit_aer import AerSimulator
 from qutip_qip.qiskit import (
     QiskitCircuitSimulator,
@@ -159,6 +160,21 @@ class TestConverter:
         result_circuit = convert_qiskit_circuit_to_qutip(qiskit_circuit)
         required_circuit = QubitCircuit(1)
         required_circuit.add_gate(RX(np.pi / 3), targets=[0])
+
+        assert self._compare_circuit(result_circuit, required_circuit)
+
+    def test_u3_gate_conversion(self):
+        """
+        Test to check conversion of a circuit
+        containing a multi-parameter u3 gate.
+        """
+        theta, phi, lam = np.pi / 2, np.pi / 3, np.pi / 4
+        qiskit_circuit = QuantumCircuit(1)
+        qiskit_circuit.append(U3Gate(theta, phi, lam), [0])
+        result_circuit = convert_qiskit_circuit_to_qutip(qiskit_circuit)
+
+        required_circuit = QubitCircuit(1)
+        required_circuit.add_gate(QASMU((theta, phi, lam)), targets=[0])
 
         assert self._compare_circuit(result_circuit, required_circuit)
 
