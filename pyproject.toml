@@ -78,7 +78,7 @@ qutip_qip = "qutip_qip.family"
 
 [dependency-groups]
 lint = [
-    "black==26.10.1",
+    "black==26.12.0",
     "pre-commit>=4.5.0",
 ]
 test = [
