@@ -1,10 +1,10 @@
 from itertools import product
-from operator import mul
+from operator import add, mul
 from functools import reduce
 from typing import Type
 import numpy as np
 
-from qutip import ket2dm, Qobj
+from qutip import ket2dm, Qobj, settings
 from qutip.measurement import measurement_statistics
 from qutip_qip.circuit.simulator import CircuitResult
 from qutip_qip.operations import expand_operator, Measurement
@@ -29,6 +29,20 @@ def _check_classical_control_value(classical_controls, classical_control_value, 
     return all(matched)
 
 
+def _update_cbits(cbits, store_indices, outcome):
+    """Return a copy of cbits with measurement outcome stored at store_indices."""
+    updated = list(cbits)
+    if not store_indices:
+        return updated
+    if len(store_indices) == 1:
+        updated[store_indices[0]] = outcome
+    else:
+        outcome_bits = _decimal_to_binary(outcome, len(store_indices))
+        for cbit_index, bit in zip(store_indices, outcome_bits):
+            updated[cbit_index] = bit
+    return updated
+
+
 class CircuitSimulator:
     """
     Operator based circuit simulator.
@@ -51,7 +65,9 @@ class CircuitSimulator:
             states is the new state (when using run()).
             In density_matrix_simulator mode, the input can be a ket or a
             density matrix and after measurement, the new state is the
-            mixed ensemble state obtained after the measurement.
+            mixed ensemble state obtained after the measurement, with
+            classically controlled gates applied conditionally to each
+            measurement outcome branch.
             If in density_matrix_simulator mode and given
             a state vector input, the output must be assumed to
             be a density matrix.
@@ -84,8 +100,12 @@ class CircuitSimulator:
             chosen at random.
         """
         # Initializing the unitary operators.
-        if cbits and len(cbits) == self.qc.num_cbits:
-            self.cbits = cbits
+        if (
+            cbits is not None
+            and self.qc.num_cbits > 0
+            and len(cbits) == self.qc.num_cbits
+        ):
+            self.cbits = [int(b) for b in cbits]
         elif self.qc.num_cbits > 0:
             self.cbits = [0] * self.qc.num_cbits
         else:
@@ -96,15 +116,26 @@ class CircuitSimulator:
         # It is not guaranteed to be a Qobj and could be reshaped.
         # Use self.state to return the Qobj representation.
         if state is not None:
-            if self.mode == "density_matrix_simulator" and state.isket:
-                self._state = ket2dm(state)
+            if self.mode == "density_matrix_simulator":
+                self._state = ket2dm(state) if state.isket else state
             else:
                 state = np.exp(1j * self.qc.global_phase) * state
                 self._state = state
         else:
             # Just computing the full unitary, no state
             self._state = None
-        self._state_dims = state.dims.copy()  # Record the dimension of the state.
+        self._state_dims = (
+            self._state.dims.copy() if self._state is not None else None
+        )  # Record the dimension of the state.
+        # In density_matrix_simulator mode, track the classical-quantum state
+        # as a mapping from classical register tuple to unnormalized branch
+        # density matrix so classically controlled gates act on each outcome
+        # branch independently.
+        if self.mode == "density_matrix_simulator" and self._state is not None:
+            c_key = tuple(self.cbits) if self.cbits is not None else ()
+            self._dm_branches = {c_key: self._state}
+        else:
+            self._dm_branches = None
         self._probability = 1
         self._op_index = 0
         self._measure_results = measure_results
@@ -243,20 +274,24 @@ class CircuitSimulator:
             classical_controls = circ_instruction.cbits
             classical_control_value = circ_instruction.cbits_ctrl_value
 
-            if len(classical_controls) > 0:
-                apply_gate = _check_classical_control_value(
-                    classical_controls, classical_control_value, self.cbits
+            if self.mode == "state_vector_simulator":
+                if len(classical_controls) > 0:
+                    apply_gate = _check_classical_control_value(
+                        classical_controls, classical_control_value, self.cbits
+                    )
+                else:
+                    apply_gate = True
+
+                if not apply_gate:
+                    self._op_index += 1
+                    return
+                state = self._evolve_state_einsum(gate, qubits, current_state)
+            elif self.mode == "density_matrix_simulator":
+                state = self._evolve_density_matrix_branches(
+                    gate, qubits, classical_controls, classical_control_value
                 )
             else:
-                apply_gate = True
-
-            if not apply_gate:
-                self._op_index += 1
-                return
-            if self.mode == "state_vector_simulator":
-                state = self._evolve_state_einsum(gate, qubits, current_state)
-            else:
-                state = self._evolve_state(gate, qubits, current_state)
+                raise NotImplementedError(f"mode {self.mode} is not available.")
 
         else:
             raise ValueError(
@@ -265,6 +300,40 @@ class CircuitSimulator:
 
         self._state = state
         self._op_index += 1
+
+    def _evolve_density_matrix_branches(
+        self, operation, targets_indices, classical_controls, classical_control_value
+    ):
+        """
+        Apply a unitary gate to density-matrix branches matching classical controls.
+        """
+        if not self._dm_branches:
+            return None
+
+        if len(classical_controls) > 0:
+            matching_keys = [
+                c_key
+                for c_key in self._dm_branches
+                if _check_classical_control_value(
+                    classical_controls, classical_control_value, c_key
+                )
+            ]
+        else:
+            matching_keys = list(self._dm_branches.keys())
+
+        if not matching_keys:
+            return self._state
+
+        U = expand_operator(
+            operation.get_qobj(),
+            dims=self.dims,
+            targets=targets_indices,
+        )
+        U_dag = U.dag()
+        for c_key in matching_keys:
+            self._dm_branches[c_key] = U * self._dm_branches[c_key] * U_dag
+
+        return reduce(add, self._dm_branches.values())
 
     def _evolve_state(self, operation, targets_indices, state):
         """
@@ -344,18 +413,22 @@ class CircuitSimulator:
             The collapsed state after the measurement.
         """
         current_state = self.state
-        n = self.qc.num_qubits
         if isinstance(operation, type) and issubclass(operation, Measurement):
             operation = operation()
         raw_ops = operation.get_measurement_ops()
         measurement_ops = [
-            expand_operator(oper=op, dims=[2] * n, targets=qubits) for op in raw_ops
+            expand_operator(oper=op, dims=self.dims, targets=qubits) for op in raw_ops
         ]
 
-        states, probabilities = measurement_statistics(current_state, measurement_ops)
+        has_measure_results = (
+            self._measure_results is not None and len(self._measure_results) > 0
+        )
 
         if self.mode == "state_vector_simulator":
-            if self._measure_results:
+            states, probabilities = measurement_statistics(
+                current_state, measurement_ops
+            )
+            if has_measure_results:
                 i = int(self._measure_results[self._measure_ind])
                 self._measure_ind += 1
             else:
@@ -365,13 +438,60 @@ class CircuitSimulator:
             self._probability *= probabilities[i]
             state = states[i]
             if cbits:
-                cbit_index = cbits[0]
-                self.cbits[cbit_index] = i
+                self.cbits = _update_cbits(self.cbits, cbits, i)
 
         elif self.mode == "density_matrix_simulator":
-            states = list(filter(lambda x: x is not None, states))
-            probabilities = list(filter(lambda x: x != 0, probabilities))
-            state = sum(p * s for s, p in zip(states, probabilities))
+            if has_measure_results:
+                states, probabilities = measurement_statistics(
+                    current_state, measurement_ops
+                )
+                i = int(self._measure_results[self._measure_ind])
+                self._measure_ind += 1
+                self._probability *= probabilities[i]
+                state = states[i]
+                if cbits:
+                    self.cbits = _update_cbits(self.cbits, cbits, i)
+                if state is not None:
+                    c_key = tuple(self.cbits) if self.cbits is not None else ()
+                    self._dm_branches = {c_key: state}
+                else:
+                    self._dm_branches = None
+            else:
+                if not self._dm_branches:
+                    return None
+                tol = settings.core["atol"]
+                new_branches = {}
+                for c_key, branch_state in self._dm_branches.items():
+                    tr = branch_state.tr()
+                    if np.iscomplexobj(tr) and abs(np.imag(tr)) > tol:
+                        raise TypeError("Not defined for non-hermitian density matrix")
+                    branch_prob = float(np.real(tr))
+                    if branch_prob <= 0:
+                        continue
+                    states, probabilities = measurement_statistics(
+                        branch_state / branch_prob, measurement_ops
+                    )
+                    for i, (s, p) in enumerate(zip(states, probabilities)):
+                        weighted_prob = branch_prob * p
+                        if s is None or weighted_prob == 0:
+                            continue
+                        new_c_key = (
+                            tuple(_update_cbits(c_key, cbits, i)) if cbits else c_key
+                        )
+                        weighted_state = weighted_prob * s
+                        if new_c_key in new_branches:
+                            new_branches[new_c_key] = (
+                                new_branches[new_c_key] + weighted_state
+                            )
+                        else:
+                            new_branches[new_c_key] = weighted_state
+
+                self._dm_branches = new_branches
+                if self.qc.num_cbits > 0 and len(new_branches) == 1:
+                    self.cbits = list(next(iter(new_branches)))
+                else:
+                    self.cbits = None
+                state = reduce(add, new_branches.values()) if new_branches else None
 
         else:
             raise NotImplementedError(f"mode {self.mode} is not available.")

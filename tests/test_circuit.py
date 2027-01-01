@@ -35,7 +35,8 @@ from qutip_qip.operations import (
     expand_operator,
 )
 import qutip_qip.operations.gates as gates
-from qutip_qip.operations.measurement import Mz
+from qutip_qip.operations.measurement import Mx, Mz
+from qutip_qip.algorithms import BitFlipCode, PhaseFlipCode
 from qutip_qip.transpiler import to_chain_structure
 from qutip_qip.qasm import read_qasm
 
@@ -1064,3 +1065,290 @@ def test_gates_class():
     result2 = circuit2.run(init_state)
 
     assert pytest.approx(qutip.fidelity(result1, result2), 1.0e-6) == 1
+
+
+class TestDensityMatrixClassicalFeedback:
+    """
+    Tests for classical feedback after measurement in density matrix simulation.
+    """
+
+    @pytest.mark.parametrize("initial_cbits", [None, [0], [1]])
+    @pytest.mark.parametrize(
+        "state_label, initial_state, expected_cbits",
+        [
+            ("zero_dm", ket2dm(basis(2, 0)), [0]),
+            ("one_dm", ket2dm(basis(2, 1)), [1]),
+            (
+                "plus_dm",
+                ket2dm((basis(2, 0) + basis(2, 1)).unit()),
+                None,
+            ),
+            ("mixed_dm", identity(2) / 2, None),
+            ("one_ket", basis(2, 1), [1]),
+        ],
+    )
+    def test_single_qubit_measurement_reset(
+        self, state_label, initial_state, expected_cbits, initial_cbits
+    ):
+        """Measure qubit 0 and flip it back to |0> if outcome is 1."""
+        qc = QubitCircuit(1, num_cbits=1)
+        qc.add_measurement(Mz, targets=[0], classical_store=0)
+        qc.add_gate(
+            gates.X,
+            targets=[0],
+            classical_controls=[0],
+            classical_control_value=1,
+        )
+
+        sim = CircuitSimulator(qc, mode="density_matrix_simulator")
+        cbits_arg = list(initial_cbits) if initial_cbits is not None else None
+        result = sim.run(initial_state, cbits=cbits_arg)
+
+        expected = ket2dm(basis(2, 0))
+        np.testing.assert_allclose(
+            result.get_final_states(0).full(), expected.full(), atol=1e-12
+        )
+        assert sim.cbits == expected_cbits
+        if initial_cbits is not None:
+            assert cbits_arg == initial_cbits
+
+        if initial_state.isoper:
+            dm_out = qc.run(initial_state, cbits=cbits_arg)
+            np.testing.assert_allclose(dm_out.full(), expected.full(), atol=1e-12)
+
+    def test_two_qubit_correlated_feedback(self):
+        """Measurement on q0 classically controlling X on q1 preserves correlations."""
+        qc = QubitCircuit(2, num_cbits=1)
+        qc.add_measurement(Mz, targets=[0], classical_store=0)
+        qc.add_gate(
+            gates.X,
+            targets=[1],
+            classical_controls=[0],
+            classical_control_value=1,
+        )
+
+        plus = (basis(2, 0) + basis(2, 1)).unit()
+        init_ket = tensor(plus, basis(2, 0))
+        init_dm = ket2dm(init_ket)
+        expected = 0.5 * ket2dm(tensor(basis(2, 0), basis(2, 0))) + 0.5 * ket2dm(
+            tensor(basis(2, 1), basis(2, 1))
+        )
+
+        out_dm = qc.run(init_dm)
+        np.testing.assert_allclose(out_dm.full(), expected.full(), atol=1e-12)
+
+        # Matches ensemble average of statevector run_statistics
+        stats = qc.run_statistics(init_ket)
+        ensemble_from_ket = sum(
+            p * ket2dm(s)
+            for p, s in zip(stats.get_probabilities(), stats.get_final_states())
+        )
+        np.testing.assert_allclose(out_dm.full(), ensemble_from_ket.full(), atol=1e-12)
+
+        # Also verify maximally mixed q0 input
+        mixed_init = tensor(identity(2) / 2, ket2dm(basis(2, 0)))
+        out_mixed = qc.run(mixed_init)
+        np.testing.assert_allclose(out_mixed.full(), expected.full(), atol=1e-12)
+
+    def test_multi_cbit_controls_and_control_values(self):
+        """Multi-bit classical controls match exact register bit order and values."""
+        qc = QubitCircuit(3, num_cbits=2)
+        qc.add_gate(gates.H, targets=[0])
+        qc.add_gate(gates.H, targets=[1])
+        qc.add_measurement(Mz, targets=[0], classical_store=0)
+        qc.add_measurement(Mz, targets=[1], classical_store=1)
+        # Apply X on q2 only when (c0, c1) == (1, 0), i.e., control value 0b10
+        qc.add_gate(
+            gates.X,
+            targets=[2],
+            classical_controls=[0, 1],
+            classical_control_value=0b10,
+        )
+        # Apply X on q2 only when (c1, c0) == (1, 0), i.e., c0=0, c1=1
+        qc.add_gate(
+            gates.X,
+            targets=[2],
+            classical_controls=[1, 0],
+            classical_control_value=0b10,
+        )
+        # Apply X on q2 when (c0, c1) == (0, 0), i.e., control value 0
+        qc.add_gate(
+            gates.X,
+            targets=[2],
+            classical_controls=[0, 1],
+            classical_control_value=0,
+        )
+
+        init_ket = tensor(basis(2, 0), basis(2, 0), basis(2, 0))
+        out_dm = qc.run(ket2dm(init_ket))
+        # Branches (0,0), (0,1), (1,0) flip q2 to |1>; branch (1,1) leaves q2 as |0>
+        expected = 0.25 * (
+            ket2dm(tensor(basis(2, 0), basis(2, 0), basis(2, 1)))
+            + ket2dm(tensor(basis(2, 0), basis(2, 1), basis(2, 1)))
+            + ket2dm(tensor(basis(2, 1), basis(2, 0), basis(2, 1)))
+            + ket2dm(tensor(basis(2, 1), basis(2, 1), basis(2, 0)))
+        )
+        np.testing.assert_allclose(out_dm.full(), expected.full(), atol=1e-12)
+
+    def test_repeated_measurement_overwriting_cbit(self):
+        """Overwriting a cbit updates branches and merges identical register keys."""
+        # Case 1: Overwriting swaps classical branch keys (0,) <-> (1,)
+        qc_swap = QubitCircuit(2, num_cbits=1)
+        qc_swap.add_measurement(Mz, targets=[0], classical_store=0)
+        qc_swap.add_gate(
+            gates.X, targets=[1], classical_controls=[0], classical_control_value=1
+        )
+        qc_swap.add_measurement(Mz, targets=[1], classical_store=0)
+        qc_swap.add_gate(
+            gates.X, targets=[0], classical_controls=[0], classical_control_value=1
+        )
+
+        plus = (basis(2, 0) + basis(2, 1)).unit()
+        init_ket = tensor(plus, basis(2, 1))
+        out_dm = qc_swap.run(ket2dm(init_ket))
+        expected = tensor(ket2dm(basis(2, 1)), identity(2) / 2)
+        np.testing.assert_allclose(out_dm.full(), expected.full(), atol=1e-12)
+
+        # Case 2: Overwriting with deterministic outcome merges branches back to 1
+        qc_merge = QubitCircuit(2, num_cbits=1)
+        qc_merge.add_measurement(Mz, targets=[0], classical_store=0)
+        qc_merge.add_measurement(Mz, targets=[1], classical_store=0)
+        qc_merge.add_gate(
+            gates.X, targets=[0], classical_controls=[0], classical_control_value=1
+        )
+
+        sim = CircuitSimulator(qc_merge, mode="density_matrix_simulator")
+        sim.initialize(ket2dm(tensor(plus, basis(2, 0))))
+        sim.step()  # Mz(q0 -> c0): 2 branches
+        assert sim.cbits is None
+        sim.step()  # Mz(q1 -> c0): deterministically 0, merges to single branch (0,)
+        assert sim.cbits == [0]
+        sim.step()  # X(q0 if c0 == 1): should not fire
+        expected_merge = tensor(identity(2) / 2, ket2dm(basis(2, 0)))
+        np.testing.assert_allclose(sim.state.full(), expected_merge.full(), atol=1e-12)
+
+    def test_teleportation_density_matrix(self):
+        """Teleportation circuit works directly on pure and mixed density matrices."""
+        tele = _teleportation_circuit()
+        rng = np.random.default_rng(1234)
+        psi = rand_ket(2, seed=rng)
+        plus = (basis(2, 0) + basis(2, 1)).unit()
+        mixed_in = 0.7 * ket2dm(plus) + 0.3 * ket2dm(basis(2, 1))
+
+        for rho_in in [ket2dm(psi), mixed_in]:
+            init_dm = tensor(rho_in, ket2dm(basis(2, 0)), ket2dm(basis(2, 0)))
+            out_dm = tele.run(init_dm)
+            np.testing.assert_allclose(
+                out_dm.ptrace(2).full(), rho_in.full(), atol=1e-12
+            )
+
+            stats = tele.run_statistics(init_dm)
+            assert len(stats.get_final_states()) == 4
+            np.testing.assert_allclose(stats.get_probabilities(), [0.25] * 4)
+            ensemble = sum(
+                p * s
+                for p, s in zip(stats.get_probabilities(), stats.get_final_states())
+            )
+            np.testing.assert_allclose(out_dm.full(), ensemble.full(), atol=1e-12)
+
+    def test_non_z_basis_measurement_feedback(self):
+        """Mx measurement followed by classically controlled Z resets to |+>."""
+        qc = QubitCircuit(1, num_cbits=1)
+        qc.add_measurement(Mx, targets=[0], classical_store=0)
+        qc.add_gate(
+            gates.Z,
+            targets=[0],
+            classical_controls=[0],
+            classical_control_value=1,
+        )
+
+        plus = (basis(2, 0) + basis(2, 1)).unit()
+        minus = (basis(2, 0) - basis(2, 1)).unit()
+        expected = ket2dm(plus)
+
+        for rho in [ket2dm(basis(2, 0)), ket2dm(minus), identity(2) / 2]:
+            out = qc.run(rho)
+            np.testing.assert_allclose(out.full(), expected.full(), atol=1e-12)
+
+    def test_density_matrix_post_selection_and_run_statistics(self):
+        """Post-selection (measure_results) and run_statistics work on density matrices."""
+        qc = QubitCircuit(2, num_cbits=1)
+        qc.add_measurement(Mz, targets=[0], classical_store=0)
+        qc.add_gate(
+            gates.X,
+            targets=[1],
+            classical_controls=[0],
+            classical_control_value=1,
+        )
+
+        plus = (basis(2, 0) + basis(2, 1)).unit()
+        rho = ket2dm(tensor(plus, basis(2, 0)))
+
+        # Post-select outcome 0 -> |00><00|
+        out0 = qc.run(rho, measure_results=[0])
+        np.testing.assert_allclose(
+            out0.full(), ket2dm(tensor(basis(2, 0), basis(2, 0))).full(), atol=1e-12
+        )
+
+        # Post-select outcome 1 -> |11><11| (X applied to q1)
+        out1 = qc.run(rho, measure_results=[1])
+        np.testing.assert_allclose(
+            out1.full(), ket2dm(tensor(basis(2, 1), basis(2, 1))).full(), atol=1e-12
+        )
+
+        # Impossible post-selection returns None with probability 0
+        sim = CircuitSimulator(qc, mode="density_matrix_simulator")
+        impossible = sim.run(
+            ket2dm(tensor(basis(2, 1), basis(2, 0))), measure_results=[0]
+        )
+        assert impossible.get_final_states(0) is None
+        assert impossible.get_probabilities(0) == 0.0
+
+        # run_statistics with explicit initial cbits does not mutate or alias cbits
+        init_cbits = [1]
+        stats = qc.run_statistics(rho, cbits=init_cbits)
+        assert init_cbits == [1]
+        assert stats.get_cbits() == [[0], [1]]
+        np.testing.assert_allclose(stats.get_probabilities(), [0.5, 0.5])
+        ensemble = sum(
+            p * s for p, s in zip(stats.get_probabilities(), stats.get_final_states())
+        )
+        np.testing.assert_allclose(qc.run(rho).full(), ensemble.full(), atol=1e-12)
+
+    def test_measurement_without_feedback_unchanged(self):
+        """Measurement without subsequent classical feedback yields expected mixed state."""
+        qc = QubitCircuit(2, num_cbits=1)
+        qc.add_measurement(Mz, targets=[0], classical_store=0)
+
+        out = qc.run(ket2dm(bell_state("00")))
+        expected = 0.5 * ket2dm(tensor(basis(2, 0), basis(2, 0))) + 0.5 * ket2dm(
+            tensor(basis(2, 1), basis(2, 1))
+        )
+        np.testing.assert_allclose(out.full(), expected.full(), atol=1e-12)
+
+    def test_error_correction_codes_density_matrix(self):
+        """Bit-flip and phase-flip syndrome correction recover mixed-error density matrices."""
+        rng = np.random.default_rng(2025)
+        psi = rand_ket(2, seed=rng)
+        dq, sq = [0, 1, 2], [3, 4]
+        init5 = tensor([psi] + [basis(2, 0)] * 4)
+
+        for code, err_gate in [(BitFlipCode(), gates.X), (PhaseFlipCode(), gates.Z)]:
+            rho_enc = ket2dm(code.encode_circuit(dq).run(init5))
+            rho_noisy = 0.4 * rho_enc
+            for q in dq:
+                qc_err = QubitCircuit(5)
+                qc_err.add_gate(err_gate, targets=[q])
+                rho_noisy = rho_noisy + 0.2 * qc_err.run(rho_enc)
+
+            rho_corr = code.syndrome_and_correction_circuit(dq, sq).run(rho_noisy)
+            # Verify the encoded data qubits are fully recovered BEFORE decoding
+            # (decode_circuit includes a Toffoli majority vote that would otherwise
+            # mask a missing classical correction).
+            np.testing.assert_allclose(
+                rho_corr.ptrace(dq).full(), rho_enc.ptrace(dq).full(), atol=1e-12
+            )
+            rho_dec = code.decode_circuit(dq).run(rho_corr.ptrace(dq))
+            assert qutip.fidelity(rho_dec.ptrace(0), psi) == pytest.approx(
+                1.0, abs=1e-7
+            )

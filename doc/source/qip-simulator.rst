@@ -258,9 +258,11 @@ described before. In the ``"density_matrix_simulator"`` mode, the input state
 can be either a ket or a density matrix. If it is a ket, it is converted into a
 density matrix before the evolution is carried out. Unlike the
 ``"state_vector_simulator"`` mode, upon measurement, the state does not collapse
-to one of the post-measurement states. Rather, the new state is now the density
-matrix representing the ensemble of post-measurement states. In this sense, we
-measure the qubits and forget all the results.
+to one of the post-measurement states. Rather, the new state is the density
+matrix representing the ensemble of post-measurement states. If subsequent
+gates are classically controlled on measured bits, each outcome branch is
+evolved according to its classical register values before being combined into
+the ensemble density matrix.
 
 To demonstrate this consider the original W-state preparation circuit which is
 followed just by measurement on the first qubit:
