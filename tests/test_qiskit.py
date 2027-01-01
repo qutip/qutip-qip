@@ -234,3 +234,29 @@ class TestPulseSimulator:
             DispersiveCavityQED(num_qubits=2, num_levels=10), circ
         )
         assert result.get_counts() == predefined_counts
+
+    def test_complex_ket_probabilities_in_pulse_simulator(self):
+        """
+        Verify get_probabilities and QiskitPulseSimulator preserve
+        imaginary amplitudes (e.g. from rx rotations).
+        """
+        from qutip import basis
+        from qutip_qip.qiskit.utils import get_probabilities
+
+        assert_allclose(get_probabilities(1j * basis(2, 1)), [0.0, 1.0])
+
+        random.seed(1)
+        circ_half = QuantumCircuit(1, 1)
+        circ_half.rx(np.pi / 2, 0)
+        counts_half = self._run_pulse_processor(
+            LinearSpinChain(num_qubits=1), circ_half
+        ).get_counts()
+        assert "0" in counts_half and "1" in counts_half
+        assert counts_half["0"] + counts_half["1"] == 1024
+
+        circ_pi = QuantumCircuit(1, 1)
+        circ_pi.rx(np.pi, 0)
+        counts_pi = self._run_pulse_processor(
+            LinearSpinChain(num_qubits=1), circ_pi
+        ).get_counts()
+        assert counts_pi == {"1": 1024}

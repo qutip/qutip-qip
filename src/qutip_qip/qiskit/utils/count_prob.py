@@ -25,8 +25,8 @@ def get_probabilities(state: Qobj) -> np.ndarray:
     if state.type == "oper":
         return state.diag()
 
-    # Squares of coefficients are the probabilities for a ket vector
-    return np.square(np.real(state.data_as("ndarray", copy=False)))
+    # Squared magnitudes of amplitudes are the probabilities for a ket vector
+    return np.square(np.abs(state.data_as("ndarray", copy=False).ravel()))
 
 
 def sample_shots(count_probs: dict, shots: int) -> Counts:
