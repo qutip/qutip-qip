@@ -1,5 +1,6 @@
 import pytest
 import qutip
+import numpy as np
 from qutip_qip.algorithms import BitFlipCode
 from qutip_qip.circuit import QubitCircuit
 from qutip_qip.operations.gates import X, CX
@@ -49,33 +50,61 @@ def test_decode_circuit_structure(code, data_qubits):
     assert qc.instructions[1].targets == (data_qubits[1],)
 
 
-def test_bitflip_correction(code, data_qubits, syndrome_qubits):
-    # Initial random state |ψ⟩ on qubit 0
-    psi = qutip.rand_ket(2)
+@pytest.mark.parametrize("seed", [42, 123, 777, 1337, 9999])
+@pytest.mark.parametrize("error_qubit", [None, 0, 1, 2])
+def test_bitflip_correction_simulation(
+    code, data_qubits, syndrome_qubits, error_qubit, seed
+):
+    """
+    Verify that correction restores the encoded state and decoding recovers the input.
 
-    # Full state: |ψ⟩ ⊗ |0000⟩ (qubits 1,2,3,4)
+    Each seeded input is tested with no error and with a single X error on
+    each of the three data qubits.
+    """
+    rng = np.random.default_rng(seed)
+
+    # Generate a random initial qubit state
+    psi = qutip.rand_ket(2, seed=rng)
+
+    # Full system: 3 data qubits and 2 syndrome ancillas
     state = qutip.tensor([psi] + [qutip.basis(2, 0)] * 4)
 
-    # Step 1: Encode |ψ⟩ over qubits 0,1,2
+    # Encode in the computational basis
     qc_encode = code.encode_circuit(data_qubits)
     state = qc_encode.run(state)
 
-    # Step 2: Apply bit-flip error to qubit 0
-    qc_error = QubitCircuit(num_qubits=5)
-    qc_error.add_gate(X, targets=[0])
-    state = qc_error.run(state)
+    # Exclude the ancillas because they may retain the measured syndrome.
+    reduced_after_encoding = state.ptrace(data_qubits)
 
-    # Step 3: Syndrome + correction
+    # Inject a single bit-flip error, if specified
+    if error_qubit is not None:
+        qc_error = QubitCircuit(num_qubits=5)
+        qc_error.add_gate(X, targets=[error_qubit])
+        state = qc_error.run(state)
+
+    # Syndrome measurement and X correction
     qc_correct = code.syndrome_and_correction_circuit(data_qubits, syndrome_qubits)
     state = qc_correct.run(state)
 
-    # Step 4: Decode
+    # The decoder can recover the logical qubit even if correction is skipped,
+    # so check the full data register before decoding.
+    reduced_after_correction = state.ptrace(data_qubits)
+    correction_fidelity = qutip.fidelity(
+        reduced_after_encoding, reduced_after_correction
+    )
+    assert (
+        correction_fidelity > 0.99
+    ), f"Fidelity after correction too low: {correction_fidelity:.4f}"
+
+    # Decode to recover the original logical state
     qc_decode = code.decode_circuit(data_qubits)
     state = qc_decode.run(state)
 
-    # Step 5: Trace out ancillas/qubits 1-4, keep logical qubit 0
-    final_qubit = state.ptrace(0)
+    # Extract the logical state from qubit 0
+    final = state.ptrace(0)
+    fidelity = qutip.fidelity(psi, final)
 
-    # Fidelity between original |ψ⟩ and final decoded state
-    fidelity = qutip.fidelity(final_qubit, psi)
-    assert fidelity > 0.99, f"Fidelity too low: {fidelity:.4f}"
+    assert fidelity > 0.99, (
+        f"Failed on random seed {seed} on error qubit {error_qubit}. "
+        f"Fidelity: {fidelity:.4f}"
+    )
